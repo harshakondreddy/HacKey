@@ -23,9 +23,12 @@ For development, keep the terminal session open while the app runs. Console diag
 
 ### First Launch: Accessibility Permission
 
-When prompted, grant access under **System Settings → Privacy & Security → Accessibility**.
+Grant access in **System Settings → Privacy & Security**:
 
-HacKey requires this permission to inspect application interfaces and perform interactions. If permission appears enabled but interactions do not work, quit HacKey, check that the entry corresponds to the executable you are running, and relaunch. You may need to remove and re-add the Accessibility entry.
+- **macOS 27.3 or later:** **System & App Protection Override**. The Accessibility page there only lists assistive tools. If you choose individual apps, HacKey activates only over those.
+- **Earlier versions:** **Accessibility** (**Device Control and Data Access** on 27.0 to 27.2).
+
+HacKey requires this permission to inspect application interfaces and perform interactions. If permission appears enabled but interactions do not work, quit HacKey, check that the entry corresponds to the executable you are running, and relaunch. You may need to remove and re-add the entry.
 
 ### Restarting After Changes
 
@@ -39,6 +42,7 @@ Run `swift build` after changes, then start the executable again.
 |---|---|---|
 | `swift test` | Keyboard behaviour, settings, labels, geometry (`HackeyCore`) | macOS or Linux |
 | `scripts/e2e.sh` | The real app against a fixture window | macOS desktop, Accessibility permission for both built binaries |
+| `scripts/e2e-app.sh` | The same test, packaged as an app | The same permission, for `.build/HackeyE2E.app` only, not your terminal |
 
 CI runs both on every pull request. See [docs/TEST_PLAN.md](docs/TEST_PLAN.md) and [docs/BUGS.md](docs/BUGS.md).
 

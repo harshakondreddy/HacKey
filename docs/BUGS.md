@@ -27,3 +27,5 @@ Found by reading the code. "Verified by" is the test that covers the fix; "revie
 | 21 | Low | Labels followed element size, not position | Reading order | `readingOrder` |
 | 22 | Low | A shortcut with no Command/Option/Control hijacked typing | Rejected | `shortcutWithoutModifierIsRejected` |
 | 23 | Low | Keypad Enter did nothing | Handled | `clickModifiers` |
+| 24 | Medium | On macOS 27.3, `AXIsProcessTrusted()` is true when only some apps are allowed, so Hackey could take the shortcut over an app it cannot control | Ask about the frontmost app, only on activation shortcuts (the check takes about 6 ms) | `ordinaryKeysSkipThePermissionCheck`; per-app grant: review |
+| 25 | Medium | The end-to-end test hung forever: `pause()` resolved to the C function | Renamed the helper | E2E |

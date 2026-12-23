@@ -50,7 +50,8 @@ final class Fixture: NSObject {
 let codes: [Character: CGKeyCode] = ["a": 0, "b": 11, "e": 14, "h": 4, "j": 38, "k": 40, "l": 37, "n": 45, "q": 12, "x": 7]
 let escapeKey: CGKeyCode = 53, returnKey: CGKeyCode = 36
 
-func pause(_ seconds: Double = 0.3) {
+// Not named pause: `pause()` would resolve to the C function, which never returns.
+func settle(_ seconds: Double = 0.3) {
     Thread.sleep(forTimeInterval: seconds)
 }
 
@@ -59,9 +60,9 @@ func press(_ code: CGKeyCode, _ flags: CGEventFlags = []) {
         let event = CGEvent(keyboardEventSource: nil, virtualKey: code, keyDown: down)!
         event.flags = flags
         event.post(tap: .cghidEventTap)
-        pause(0.03)
+        settle(0.03)
     }
-    pause(0.1)
+    settle(0.1)
 }
 
 func type(_ text: String) {
@@ -79,6 +80,14 @@ struct E2E {
         guard CommandLine.arguments.count == 2 else {
             print("usage: HackeyE2E <Hackey binary>")
             exit(2)
+        }
+        // Without permission the keys go nowhere; ask and stop instead of failing every check.
+        guard AXIsProcessTrustedWithOptions(["AXTrustedCheckOptionPrompt": true] as CFDictionary) else {
+            print("::error::no Accessibility permission, see README.md")
+            // The request is asynchronous; exiting at once would drop it.
+            NSApplication.shared.finishLaunching()
+            RunLoop.main.run(until: Date(timeIntervalSinceNow: 3))
+            exit(3)
         }
         let path = CommandLine.arguments[1]
         let application = NSApplication.shared
@@ -99,11 +108,11 @@ func drive(_ fixture: Fixture, hackeyPath: String) {
         print("::error::could not launch Hackey: \(error)")
         exit(1)
     }
-    pause(3)
+    settle(3)
 
     func check(_ name: String, _ body: () -> String?) {
         onMain { fixture.reset() }
-        pause(0.7)
+        settle(0.7)
         let failure = body()
         press(escapeKey)
         if let failure {
@@ -113,8 +122,8 @@ func drive(_ fixture: Fixture, hackeyPath: String) {
             print("PASS \(name)")
         }
     }
-    func clickMode() { press(40, [.maskCommand, .maskShift]); pause(1.5) }
-    func scrollMode() { press(38, [.maskCommand, .maskShift]); pause(1.5) }
+    func clickMode() { press(40, [.maskCommand, .maskShift]); settle(1.5) }
+    func scrollMode() { press(38, [.maskCommand, .maskShift]); settle(1.5) }
     func text() -> String { onMain { fixture.field.currentEditor()?.string ?? fixture.field.stringValue } }
     func clicks() -> [String] { onMain { fixture.clicks } }
     func offset() -> NSPoint { onMain { fixture.scroll.contentView.bounds.origin } }
@@ -124,30 +133,30 @@ func drive(_ fixture: Fixture, hackeyPath: String) {
         return text() == "x" ? nil : "field=\(text()); synthetic keys are not reaching the fixture"
     }
     check("search and Return clicks the match") {
-        clickMode(); type("banana"); press(returnKey); pause(1)
+        clickMode(); type("banana"); press(returnKey); settle(1)
         return clicks() == ["banana"] ? nil : "clicks=\(clicks()) field=\(text())"
     }
     check("keys are blocked while active") {
-        clickMode(); type("q"); pause()
+        clickMode(); type("q"); settle()
         return text().isEmpty ? nil : "leaked: \(text())"
     }
     check("Escape returns the keyboard") {
-        clickMode(); press(escapeKey); type("x"); pause()
+        clickMode(); press(escapeKey); type("x"); settle()
         return text() == "x" ? nil : "field=\(text())"
     }
     check("scroll down and up") {
         let start = offset()
-        scrollMode(); type("j"); pause(1)
+        scrollMode(); type("j"); settle(1)
         let down = offset()
-        type("kk"); pause(1)
+        type("kk"); settle(1)
         let up = offset()
         return down.y > start.y && up.y < down.y ? nil : "start=\(start) afterJ=\(down) afterKK=\(up)"
     }
     check("scroll right and left") {
         let start = offset()
-        scrollMode(); type("l"); pause(1)
+        scrollMode(); type("l"); settle(1)
         let right = offset()
-        type("hh"); pause(1)
+        type("hh"); settle(1)
         let left = offset()
         return right.x > start.x && left.x < right.x ? nil : "start=\(start) afterL=\(right) afterHH=\(left)"
     }

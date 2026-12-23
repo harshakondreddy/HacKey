@@ -66,7 +66,8 @@ final class HackeyCoordinator {
     }
 
     func activate(_ mode: Mode) {
-        apply(session.activate(mode, canActivate: canActivate()).effects)
+        let ignored = session.settings.ignoredBundleIDs
+        apply(session.activate(mode, canActivate: canActivate(ignoring: ignored)).effects)
     }
 
     func diagnosticsSummary() -> String {
@@ -100,7 +101,9 @@ final class HackeyCoordinator {
     }
 
     private func handle(_ press: KeyPress) -> Bool {
-        let response = session.handle(press, canActivate: canActivate())
+        // Copied first: the check runs while `session` is being mutated.
+        let ignored = session.settings.ignoredBundleIDs
+        let response = session.handle(press, canActivate: canActivate(ignoring: ignored))
         apply(response.effects)
         return response.consumed
     }
@@ -109,12 +112,12 @@ final class HackeyCoordinator {
         apply(session.deactivate())
     }
 
-    private func canActivate() -> Bool {
-        guard permissions.isTrusted else {
+    private func canActivate(ignoring ignored: Set<String>) -> Bool {
+        let bundleID = NSWorkspace.shared.frontmostApplication?.bundleIdentifier
+        guard permissions.isTrusted(for: bundleID) else {
             return false
         }
-        let bundleID = NSWorkspace.shared.frontmostApplication?.bundleIdentifier
-        return !session.settings.ignoredBundleIDs.contains(bundleID ?? "")
+        return !ignored.contains(bundleID ?? "")
     }
 
     private func apply(_ effects: [Effect]) {

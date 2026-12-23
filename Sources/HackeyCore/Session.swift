@@ -60,11 +60,12 @@ public struct Session: Sendable {
     }
 
     /// `canActivate` is false when permission is missing or the app is ignored.
-    public mutating func handle(_ press: KeyPress, canActivate: Bool = true) -> Response {
+    /// Evaluated only for activation shortcuts: the check is too slow for every key.
+    public mutating func handle(_ press: KeyPress, canActivate: @autoclosure () -> Bool = true) -> Response {
         if let target = activationMode(for: press) {
             if press.isRepeat { return Response(consumed: true) }
             if mode == target { return Response(consumed: true, effects: deactivate()) }
-            return activate(target, canActivate: canActivate)
+            return activate(target, canActivate: canActivate())
         }
 
         switch mode {

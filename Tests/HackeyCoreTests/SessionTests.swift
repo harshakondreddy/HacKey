@@ -36,6 +36,14 @@ private func scrolling(areas: Int = 3) -> Session {
     #expect(session.mode == .idle)
 }
 
+@Test func ordinaryKeysSkipThePermissionCheck() {
+    var session = Session()
+    var checks = 0
+    func check() -> Bool { checks += 1; return true }
+    _ = session.handle(KeyPress(key: "a", keyCode: 0, modifiers: [], isRepeat: false), canActivate: check())
+    #expect(checks == 0)
+}
+
 @Test func blockedActivationPassesShortcutThrough() {
     var session = Session()
     #expect(!session.handle(clickKey, canActivate: false).consumed)
