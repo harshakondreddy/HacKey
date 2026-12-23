@@ -25,7 +25,7 @@ Run `.build/debug/Hackey --dump-targets` with the app in front (`open -a Finder 
 
 ## Settings, modes and shortcuts (manual, needs Accessibility)
 
-Drive the menu-bar menu through Accessibility (`axtool menudump`, then press items; there is no Settings window):
+Drive the menu-bar panel (a popover) through Accessibility: press the status item, then walk its `AXPopover` (switches are `AXCheckBox`, pop-ups `AXPopUpButton`); `Hackey --write-panel-preview out.png` renders the layout without Screen Recording:
 
 | Check | How | Expected |
 |---|---|---|

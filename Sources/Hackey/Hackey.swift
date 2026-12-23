@@ -1,4 +1,5 @@
 import AppKit
+import SwiftUI
 import ApplicationServices
 import Dispatch
 
@@ -14,6 +15,11 @@ final class Hackey {
         }
         if let flag = CommandLine.arguments.firstIndex(of: "--write-icon-preview"), CommandLine.arguments.indices.contains(flag + 1) {
             try? AppIcon.writePreview(to: URL(fileURLWithPath: CommandLine.arguments[flag + 1]))
+            return
+        }
+        if let flag = CommandLine.arguments.firstIndex(of: "--write-panel-preview"), CommandLine.arguments.indices.contains(flag + 1) {
+            let on = CommandLine.arguments.contains("--arrows-on")
+            MainActor.assumeIsolated { writePanelPreview(to: CommandLine.arguments[flag + 1], arrowsOn: on) }
             return
         }
         // Debug aid: print what a scan finds in the frontmost app, then exit.
@@ -67,4 +73,19 @@ private func hitCheck(_ target: HintTarget) -> String {
         node = up as! AXUIElement
     }
     return "MISMATCH -> \(landed)"
+}
+
+
+/// Renders the menu-bar panel to a PNG, so its layout can be checked without a screenshot permission.
+@MainActor
+private func writePanelPreview(to path: String, arrowsOn: Bool) {
+    let model = PanelModel(coordinator: HackeyCoordinator())
+    model.refresh(frontApp: ("com.example", "Slack"))
+    if arrowsOn { model.settings.arrowLayerEnabled = true }
+    let host = NSHostingView(rootView: PanelView(model: model, quit: {}).background(Color(nsColor: .windowBackgroundColor)))
+    host.frame = NSRect(origin: .zero, size: host.fittingSize)
+    host.layoutSubtreeIfNeeded()
+    guard let rep = host.bitmapImageRepForCachingDisplay(in: host.bounds) else { return }
+    host.cacheDisplay(in: host.bounds, to: rep)
+    try? rep.representation(using: .png, properties: [:])?.write(to: URL(fileURLWithPath: path))
 }

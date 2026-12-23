@@ -1,0 +1,221 @@
+import AppKit
+import HackeyCore
+import IOKit.hid
+import ServiceManagement
+import SwiftUI
+
+typealias AppSettings = HackeyCore.Settings
+
+/// What the menu-bar panel shows. Every edit goes through the coordinator, which saves it.
+@MainActor
+final class PanelModel: ObservableObject {
+    @Published var settings: AppSettings
+    @Published var recording: HackeyCoordinator.ShortcutSlot?
+    @Published var trusted = true
+    @Published var launchAtLogin = false
+    @Published var frontApp: (id: String, name: String)?
+    @Published var unneededPermissions: [String] = []
+
+    private let coordinator: HackeyCoordinator
+    var openPermissionHelp: () -> Void = {}
+
+    init(coordinator: HackeyCoordinator) {
+        self.coordinator = coordinator
+        settings = coordinator.settings
+    }
+
+    func refresh(frontApp app: (id: String, name: String)?) {
+        settings = coordinator.settings
+        recording = coordinator.recordingSlot
+        trusted = coordinator.isTrusted
+        launchAtLogin = SMAppService.mainApp.status == .enabled
+        frontApp = app
+        var extra: [String] = []
+        if CGPreflightScreenCaptureAccess() { extra.append("Screen Recording") }
+        if IOHIDCheckAccess(kIOHIDRequestTypeListenEvent) == kIOHIDAccessTypeGranted { extra.append("Input Monitoring") }
+        unneededPermissions = extra
+    }
+
+    func change(_ edit: (inout AppSettings) -> Void) {
+        var updated = coordinator.settings
+        edit(&updated)
+        coordinator.update(updated)
+        settings = coordinator.settings
+    }
+
+    func record(_ slot: HackeyCoordinator.ShortcutSlot) {
+        coordinator.recordingSlot = recording == slot ? nil : slot
+        recording = coordinator.recordingSlot
+    }
+
+    func setLaunchAtLogin(_ on: Bool) {
+        // Only works from the packaged app; a bare executable throws.
+        do { if on { try SMAppService.mainApp.register() } else { try SMAppService.mainApp.unregister() } } catch {
+            print("[Hackey] launch at login failed: \(error)")
+        }
+        launchAtLogin = SMAppService.mainApp.status == .enabled
+    }
+
+    func restoreDefaults() {
+        var restored = AppSettings()
+        restored.ignoredBundleIDs = settings.ignoredBundleIDs
+        coordinator.update(restored)
+        settings = coordinator.settings
+    }
+}
+
+struct PanelView: View {
+    @ObservedObject var model: PanelModel
+    var quit: () -> Void
+
+    private static let speeds: [(String, Int32)] = [("Slow", 20), ("Normal", 42), ("Fast", 80), ("Very fast", 150)]
+    private let defaults = AppSettings()
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 0) {
+            header
+            Divider()
+            VStack(alignment: .leading, spacing: 14) {
+                section("Shortcuts") {
+                    shortcutRow("Click mode", slot: .click, combo: model.settings.clickPrimary, fallback: defaults.clickPrimary)
+                    shortcutRow("Scroll mode", slot: .scroll, combo: model.settings.scroll, fallback: defaults.scroll)
+                }
+                section("Click mode") {
+                    toggleRow("Search by name", caption: "Type a name to jump to it. Off: only the letter labels work.",
+                              isOn: Binding(get: { !model.settings.labelsOnlyMode }, set: { on in model.change { $0.labelsOnlyMode = !on } }))
+                    toggleRow("Continuous mode", caption: "Stay in Click mode after each click, until Esc.",
+                              isOn: Binding(get: { model.settings.continuousMode }, set: { on in model.change { $0.continuousMode = on } }))
+                }
+                section("Scroll mode") {
+                    pickerRow("Scroll keys", selection: Binding(get: { model.settings.scrollKeys }, set: { v in model.change { $0.scrollKeys = v } })) {
+                        ForEach(ScrollKeys.allCases, id: \.self) { Text($0.title).tag($0) }
+                    }
+                    pickerRow("Speed", selection: Binding(get: { model.settings.scrollSpeed }, set: { v in model.change { $0.scrollSpeed = v } })) {
+                        ForEach(Self.speeds, id: \.1) { Text($0.0).tag($0.1) }
+                        if !Self.speeds.contains(where: { $0.1 == model.settings.scrollSpeed }) {
+                            Text("Custom (\(model.settings.scrollSpeed))").tag(model.settings.scrollSpeed)
+                        }
+                    }
+                    note("Arrow keys always scroll. Hold ⇧ to go ten times faster.")
+                }
+                section("Arrow keys while typing") {
+                    toggleRow("Use letters as arrow keys", caption: nil,
+                              isOn: Binding(get: { model.settings.arrowLayerEnabled }, set: { on in model.change { $0.arrowLayerEnabled = on } }))
+                    if model.settings.arrowLayerEnabled {
+                        pickerRow("Hold", selection: Binding(get: { model.settings.arrowHold }, set: { v in model.change { $0.arrowHold = v } })) {
+                            ForEach(ArrowHold.allCases, id: \.self) { Text($0.title).tag($0) }
+                        }
+                        pickerRow("Press", selection: Binding(get: { model.settings.arrowKeys }, set: { v in model.change { $0.arrowKeys = v } })) {
+                            ForEach(ScrollKeys.allCases, id: \.self) { Text($0.title).tag($0) }
+                        }
+                        note(arrowNote)
+                    }
+                }
+                section("General") {
+                    toggleRow("Open at login", caption: nil, isOn: Binding(get: { model.launchAtLogin }, set: { model.setLaunchAtLogin($0) }))
+                    if let app = model.frontApp {
+                        let ignored = model.settings.ignoredBundleIDs.contains(app.id)
+                        toggleRow("Turn off in \(app.name)", caption: nil, isOn: Binding(get: { ignored }, set: { on in
+                            model.change { if on { $0.ignoredBundleIDs.insert(app.id) } else { $0.ignoredBundleIDs.remove(app.id) } }
+                        }))
+                    }
+                }
+            }
+            .padding(16)
+            Divider()
+            footer
+        }
+        .frame(width: 360)
+    }
+
+    private var arrowNote: String {
+        let keys = model.settings.arrowKeys.letters.map { $0.uppercased() }.joined(separator: " ")
+        let hold = model.settings.arrowHold
+        var text = "Hold \(hold.title) and press \(keys) for ↑ ← ↓ →. Add ⇧ to select text."
+        let combos = model.settings.arrowKeys.letters.map { hold == .command ? "⌘" + $0.uppercased() : "⌥" + $0.uppercased() }.joined(separator: ", ")
+        if hold == .command { text += " This replaces \(combos) in other apps." }
+        if hold == .option { text += " \(combos) stop typing their special characters." }
+        return text
+    }
+
+    // MARK: Pieces
+
+    private var header: some View {
+        HStack(spacing: 10) {
+            Image(nsImage: AppIcon.image(size: 36, template: false)).resizable().frame(width: 36, height: 36)
+            VStack(alignment: .leading, spacing: 1) {
+                Text("HacKey").font(.headline)
+                Text("Click and scroll with the keyboard").font(.caption).foregroundStyle(.secondary)
+            }
+            Spacer()
+        }
+        .padding(.horizontal, 16).padding(.vertical, 12)
+    }
+
+    private var footer: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            HStack(spacing: 6) {
+                Image(systemName: model.trusted ? "checkmark.circle.fill" : "exclamationmark.triangle.fill")
+                    .foregroundStyle(model.trusted ? .green : .orange)
+                Text(model.trusted ? "Accessibility allowed. It is the only permission HacKey needs." : "Accessibility is not allowed yet. HacKey needs it to work.")
+                    .font(.caption).fixedSize(horizontal: false, vertical: true)
+                Spacer(minLength: 0)
+                if !model.trusted { Button("Allow…") { model.openPermissionHelp() } }
+            }
+            if !model.unneededPermissions.isEmpty {
+                note("\(model.unneededPermissions.joined(separator: " and ")) \(model.unneededPermissions.count > 1 ? "are" : "is") on for HacKey but not needed. You can turn \(model.unneededPermissions.count > 1 ? "them" : "it") off in System Settings.")
+            }
+            HStack {
+                Button("Restore defaults") { model.restoreDefaults() }
+                Spacer()
+                Button("Quit HacKey", action: quit)
+            }
+        }
+        .padding(.horizontal, 16).padding(.vertical, 12)
+    }
+
+    private func section<Content: View>(_ title: String, @ViewBuilder _ content: () -> Content) -> some View {
+        VStack(alignment: .leading, spacing: 8) {
+            Text(title.uppercased()).font(.caption2.weight(.semibold)).foregroundStyle(.secondary)
+            content()
+        }
+    }
+
+    private func note(_ text: String) -> some View {
+        Text(text).font(.caption).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+    }
+
+    private func toggleRow(_ title: String, caption: String?, isOn: Binding<Bool>) -> some View {
+        HStack(alignment: .top) {
+            VStack(alignment: .leading, spacing: 2) {
+                Text(title)
+                if let caption { note(caption) }
+            }
+            Spacer(minLength: 8)
+            Toggle(title, isOn: isOn).labelsHidden().toggleStyle(.switch).controlSize(.small)
+        }
+    }
+
+    private func pickerRow<V: Hashable, Content: View>(_ title: String, selection: Binding<V>, @ViewBuilder _ content: () -> Content) -> some View {
+        HStack {
+            Text(title)
+            Spacer(minLength: 8)
+            Picker(title, selection: selection, content: content).labelsHidden().pickerStyle(.menu).fixedSize()
+        }
+    }
+
+    private func shortcutRow(_ title: String, slot: HackeyCoordinator.ShortcutSlot, combo: KeyCombo, fallback: KeyCombo) -> some View {
+        HStack {
+            Text(title)
+            Spacer(minLength: 8)
+            if combo != fallback {
+                Button { model.change { if slot == .click { $0.clickPrimary = fallback } else { $0.scroll = fallback } } } label: {
+                    Image(systemName: "arrow.counterclockwise")
+                }
+                .buttonStyle(.borderless).help("Back to \(fallback.display)").accessibilityLabel("Reset \(title) shortcut")
+            }
+            Button(model.recording == slot ? "Press keys… (Esc cancels)" : combo.display) { model.record(slot) }
+                .accessibilityLabel("\(title) shortcut")
+        }
+    }
+}
