@@ -34,6 +34,19 @@ final class AXElementScanner: @unchecked Sendable {
         _ = systemTargets(frontmost: app)
     }
 
+    /// Chromium/Electron apps build their accessibility tree only after being asked, and take a moment.
+    /// Asking as soon as the app comes forward means the first scan already finds everything.
+    func prepare(_ app: NSRunningApplication) {
+        noteChromium(app)
+        guard let id = app.bundleIdentifier, chromiumBundles.contains(id) else { return }
+        enableManualAccessibility(on: AXUIElementCreateApplication(app.processIdentifier), bundleID: id)
+    }
+
+    func isChromium(_ app: NSRunningApplication) -> Bool {
+        noteChromium(app)
+        return app.bundleIdentifier.map { chromiumBundles.contains($0) } ?? false
+    }
+
     func refreshScreens() {
         let apps = NSWorkspace.shared.runningApplications
         systemPIDs = apps.filter { $0.activationPolicy != .prohibited || $0.bundleIdentifier == "com.apple.controlcenter" }
@@ -263,7 +276,10 @@ final class AXElementScanner: @unchecked Sendable {
         let qualityFiltered = filterLowValueContainerTargets(filtered)
         let frameFiltered = filterByElementFrameQuality(qualityFiltered, focusedFrame: focusedFrame)
         // Keep the highest-priority targets, then label them in reading order.
-        let prioritized = Array(frameFiltered.prefix(max(maxCount, 0)))
+        // Something above the top edge (a full-screen app's hidden toolbar) or scrolled off every screen cannot be seen.
+        let screens = quartzScreens
+        let visibleOnly = frameFiltered.filter { target in screens.isEmpty || screens.contains { $0.contains(target.1) } }
+        let prioritized = Array(visibleOnly.prefix(max(maxCount, 0)))
         var everything = prioritized + systemTargets(frontmost: app)
         // An open menu (a right-click menu, or one from the menu bar) takes the keyboard: label only its items,
         // not the page behind it, and skip the separator lines.
@@ -316,12 +332,30 @@ final class AXElementScanner: @unchecked Sendable {
         slots.deinitialize(count: pids.count)
         slots.deallocate()
 
+        // A menu that is open (from the menu bar or a status icon) lists its items under its bar item.
+        for bar in found where bar.3 == "AXMenuBarItem" { found += openMenuItems(under: bar.0, depth: 0) }
+
         if let dock = dockPID {
             let list = copyArrayAttribute(AXUIElementCreateApplication(dock), key: kAXChildrenAttribute as String).first
             found += items(in: list, role: "AXDockItem")
         }
         // An auto-hidden Dock reports positions off screen; skip those.
         return found.filter(onScreen)
+    }
+
+    /// Items of the menu hanging off `owner`, but only when it is open: a closed menu has no visible children.
+    private func openMenuItems(under owner: AXUIElement, depth: Int) -> [RawTarget] {
+        var result: [RawTarget] = []
+        for menu in copyArrayAttribute(owner, key: kAXChildrenAttribute as String) {
+            let visible = copyArrayAttribute(menu, key: "AXVisibleChildren")
+            guard !visible.isEmpty else { continue }
+            for entry in visible {
+                guard let node = readNode(entry), node.role == "AXMenuItem", let rect = node.rect, rect.width > 4, rect.height > 4 else { continue }
+                result.append((entry, CGPoint(x: rect.midX, y: rect.midY), node.title, "AXMenuItem", rect))
+                if depth < 3 { result += openMenuItems(under: entry, depth: depth + 1) } // an open submenu
+            }
+        }
+        return result
     }
 
     func diagnosticsSummary(maxCount: Int) -> String {

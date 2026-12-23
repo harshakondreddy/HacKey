@@ -36,7 +36,13 @@ final class HackeyCoordinator {
         NSWorkspace.shared.notificationCenter.addObserver(
             forName: NSWorkspace.didActivateApplicationNotification, object: nil, queue: .main
         ) { [weak self] _ in
-            MainActor.assumeIsolated { self?.cancel() }
+            MainActor.assumeIsolated {
+                self?.cancel()
+                guard let self, let app = NSWorkspace.shared.frontmostApplication,
+                      app.bundleIdentifier != Bundle.main.bundleIdentifier, self.permissions.isTrusted(for: nil) else { return }
+                let scanner = self.scanner
+                DispatchQueue.global(qos: .utility).async { scanner.prepare(app) }
+            }
         }
     }
 
@@ -241,6 +247,12 @@ final class HackeyCoordinator {
                 if targets.isEmpty {
                     // Attributes can be briefly empty right after an app switch.
                     Thread.sleep(forTimeInterval: 0.07)
+                    targets = scanner.scanClickableTargetsResult(maxCount: maxTargets, intensity: .fast).targets
+                }
+                // An Electron/Chromium app that was never looked at yet shows only its menu bar at first.
+                if targets.count < 40, let app = NSWorkspace.shared.frontmostApplication, scanner.isChromium(app) {
+                    scanner.prepare(app)
+                    Thread.sleep(forTimeInterval: 0.45)
                     targets = scanner.scanClickableTargetsResult(maxCount: maxTargets, intensity: .fast).targets
                 }
             }

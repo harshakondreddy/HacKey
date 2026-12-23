@@ -49,3 +49,7 @@ Found by reading the code. "Verified by" is the test that covers the fix; "revie
 | 43 | Medium | Settings window rendered as an empty title bar | Removed it; all settings live in the menu-bar menu, with a Permissions check and recordable Shift/Option/Fn shortcuts | user report |
 | 44 | Medium | Scroll mode: huge off-screen list rects put the pointer outside the pane; duplicate web/scroll areas; no area at all in some apps | Clip to the visible pane, drop echoes, biggest pane first, fall back to the window; added arrows, d/u, g/⇧G | `--dump-scroll` on Finder/Chrome |
 | 45 | High | After a right-click, the menu's labels were drawn behind the menu, and the page behind it was labelled too | Overlay above pop-up menus; while a menu is open only its items (no separators) are labelled | Chrome and Finder right-click, `--dump-targets` |
+| 46 | High | An open menu-bar menu (View, Shell…) was not scanned, so its items could not be picked by name | Read the items of the menu that is open under its bar item |
+| 47 | Medium | Return with nothing typed clicked the first label (the Apple menu) | Ignore it unless something is typed or chosen with Tab |
+| 48 | Medium | The first scan of an Electron app (Notion, VS Code) found only its menu bar | Ask for the accessibility tree as soon as the app comes forward, and rescan once when a Chromium app looks empty |
+| 49 | Low | Full-screen apps' hidden toolbars (above the screen) got labels | Drop targets that are off every screen |

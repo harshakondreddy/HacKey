@@ -105,14 +105,23 @@ private func scrolling(areas: Int = 3) -> Session {
     #expect(session.handle(type(String(label.last!), .option)).effects.first == .click(index: 30, kind: .left))
 }
 
+/// Return needs something to act on: type the first item's name (the titles below all start with it).
+private func typeName(_ session: inout Session, _ name: String = "save as") {
+    for character in name { _ = session.handle(type(String(character))) }
+}
+
 @Test func clickModifiers() {
     var right = clicking()
+    typeName(&right)
     #expect(right.handle(type("\r", .shift, code: KeyCode.returnKey)).effects.first == .click(index: 0, kind: .right))
     var command = clicking()
+    typeName(&command)
     #expect(command.handle(type("\r", .command, code: KeyCode.returnKey)).effects.first == .click(index: 0, kind: .command))
     var icon = clicking(role: "AXGroup")
+    typeName(&icon)
     #expect(icon.handle(enter).effects.first == .click(index: 0, kind: .double))
     var keypad = clicking()
+    typeName(&keypad)
     #expect(keypad.handle(type("\u{3}", code: KeyCode.keypadEnter)).effects.first == .click(index: 0, kind: .left))
 }
 
@@ -189,6 +198,7 @@ func scrollDirections(key: String, delta: (Int, Int)) {
     var session = Session()
     _ = session.activate(.click)
     _ = session.load([Item(title: "Apps.app", role: Item.openableName, label: "a")])
+    typeName(&session, "apps")
     let response = session.handle(KeyPress(key: "\r", keyCode: KeyCode.returnKey))
     #expect(response.effects.first == .click(index: 0, kind: .double))
 }
@@ -273,4 +283,14 @@ private func autoSession(titles: [String]) -> Session {
     _ = session.handle(clickKey)
     _ = session.load([Item(title: "Downloads", role: "AXButton", label: "aa")])
     #expect(!session.handle(type("d")).effects.contains { if case .autoClick = $0 { true } else { false } })
+}
+
+@Test func returnWithNothingTypedDoesNotClickTheFirstLabel() {
+    var session = Session()
+    _ = session.handle(clickKey)
+    _ = session.load([Item(title: "Apple", role: "AXMenuBarItem", label: "a"), Item(title: "File", role: "AXMenuBarItem", label: "s")])
+    #expect(session.handle(KeyPress(key: "", keyCode: KeyCode.returnKey)).effects.isEmpty)
+    // Tab chooses an element on purpose, so Return then clicks it.
+    _ = session.handle(KeyPress(key: "", keyCode: KeyCode.tab))
+    #expect(session.handle(KeyPress(key: "", keyCode: KeyCode.returnKey)).effects.first == .click(index: 1, kind: .left))
 }

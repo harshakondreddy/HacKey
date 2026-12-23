@@ -59,6 +59,8 @@ public struct Session: Sendable {
     private var focus = 0
     /// Bumped on every query change, so a pause timer from an older query does nothing.
     private var queryVersion = 0
+    /// Tab / Ctrl+Y was used, so Return may click even with nothing typed.
+    private var focusChosen = false
     /// False from activation until the scan results arrive.
     private var loaded = false
     /// A Return pressed before the scan finished; performed as soon as results arrive.
@@ -129,6 +131,7 @@ public struct Session: Sendable {
         query = ""
         labelBuffer = ""
         focus = 0
+        focusChosen = false
         return wasActive ? [.hide] : []
     }
 
@@ -163,6 +166,8 @@ public struct Session: Sendable {
 
         switch press.keyCode {
         case KeyCode.returnKey, KeyCode.keypadEnter:
+            // Nothing typed and nothing chosen with Tab: Return would click whatever label is first (the Apple menu).
+            guard !query.isEmpty || focusChosen else { return Response(consumed: true) }
             // Scan still running: remember the Return instead of dropping it.
             if !loaded { pendingReturn = press.modifiers; return Response(consumed: true) }
             guard let index = focusedIndex else { return Response(consumed: true) }
@@ -271,6 +276,7 @@ public struct Session: Sendable {
     private mutating func moveFocus(by delta: Int) -> Response {
         labelBuffer = ""
         guard !visible.isEmpty else { return Response(consumed: true) }
+        focusChosen = true
         focus = (focus + delta + visible.count) % visible.count
         var effects: [Effect] = [.render]
         if mode == .scroll, let index = focusedIndex {
