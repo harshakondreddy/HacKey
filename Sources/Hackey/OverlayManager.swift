@@ -156,19 +156,10 @@ final class OverlayCanvasView: NSView {
     private static let hintBadgeColor = NSColor(calibratedWhite: 0.88, alpha: 0.97)
 
 
+    /// Only what you have typed; the mode name and target count are not shown.
     private func drawHUD() {
-        let modeText: String
-        switch mode {
-        case .idle:
-            modeText = "IDLE"
-        case .click:
-            modeText = "CLICK"
-        case .scroll:
-            modeText = "SCROLL"
-        }
-
-        let base = "Hackey • \(modeText) • \(totalTargetCount)"
-        let text = query.isEmpty ? base : "\(base) • \(query)"
+        let text = query
+        guard !text.isEmpty else { return }
 
         let attrs: [NSAttributedString.Key: Any] = [
             .font: NSFont.monospacedSystemFont(ofSize: 13, weight: .medium),

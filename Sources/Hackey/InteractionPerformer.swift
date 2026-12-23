@@ -29,8 +29,13 @@ final class InteractionPerformer {
     }
 
     func rightClick(at point: CGPoint) {
+        // Electron/web apps (Notion, Slack, VS Code) ignore a right-click that arrives in the same
+        // instant as the cursor move: let the hover land first, then press and release separately.
         moveMouse(to: point)
-        mouseClick(at: point, button: .right)
+        Thread.sleep(forTimeInterval: 0.06)
+        mouseClick(at: point, button: .right, release: false)
+        Thread.sleep(forTimeInterval: 0.04)
+        mouseClick(at: point, button: .right, press: false)
     }
 
     func doubleLeftClick(at point: CGPoint) {
@@ -71,7 +76,7 @@ final class InteractionPerformer {
         event.post(tap: .cghidEventTap)
     }
 
-    private func mouseClick(at point: CGPoint, button: CGMouseButton, clickCount: Int64 = 1, flags: CGEventFlags = []) {
+    private func mouseClick(at point: CGPoint, button: CGMouseButton, clickCount: Int64 = 1, flags: CGEventFlags = [], press: Bool = true, release: Bool = true) {
         let downType: CGEventType = button == .left ? .leftMouseDown : .rightMouseDown
         let upType: CGEventType = button == .left ? .leftMouseUp : .rightMouseUp
 
@@ -87,7 +92,7 @@ final class InteractionPerformer {
         down.setIntegerValueField(.mouseEventClickState, value: clickCount)
         up.setIntegerValueField(.mouseEventClickState, value: clickCount)
 
-        down.post(tap: .cghidEventTap)
-        up.post(tap: .cghidEventTap)
+        if press { down.post(tap: .cghidEventTap) }
+        if release { up.post(tap: .cghidEventTap) }
     }
 }
