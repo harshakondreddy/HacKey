@@ -1,4 +1,7 @@
 import Foundation
+#if canImport(CoreGraphics)
+import CoreGraphics
+#endif
 
 /// Cocoa screen frames have a bottom-left origin; Accessibility and CGEvent use a
 /// top-left origin on the primary display. Everything here is top-left ("Quartz").
