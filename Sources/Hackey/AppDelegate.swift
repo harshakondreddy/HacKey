@@ -10,6 +10,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate {
     private let instanceGuard = SingleInstanceGuard()
     private var statusItem: NSStatusItem?
     private let popover = NSPopover()
+    private var outsideClickMonitor: Any?
     private lazy var model = PanelModel(coordinator: coordinator)
     /// The last app in front that is not HacKey, so the panel can offer "Turn off in <app>".
     private var lastApp: (id: String, name: String)?
@@ -78,10 +79,20 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate {
             noteFrontApp()
             refreshPanel()
             popover.show(relativeTo: button.bounds, of: button, preferredEdge: .minY)
+            // A menu-bar app is never "active", so .transient alone ignores clicks in other apps.
+            outsideClickMonitor = NSEvent.addGlobalMonitorForEvents(matching: [.leftMouseDown, .rightMouseDown, .otherMouseDown]) { [weak self] _ in
+                self?.popover.performClose(nil)
+            }
         }
     }
 
+    func applicationWillTerminate(_ notification: Notification) {
+        coordinator.shutDown()
+    }
+
     func popoverDidClose(_ notification: Notification) {
+        if let monitor = outsideClickMonitor { NSEvent.removeMonitor(monitor) }
+        outsideClickMonitor = nil
         // A half-finished shortcut capture must not outlive the panel.
         coordinator.recordingSlot = nil
     }

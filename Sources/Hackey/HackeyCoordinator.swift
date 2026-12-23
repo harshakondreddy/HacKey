@@ -26,6 +26,7 @@ final class HackeyCoordinator {
         // A hung target app must not stall keyboard handling.
         AXUIElementSetMessagingTimeout(AXUIElementCreateSystemWide(), 0.25)
         session.settings = SettingsFile.load(from: settingsURL)
+        applyAppearanceAndKeys()
         hotkeys.start()
         scanner.refreshScreens()
         if let app = NSWorkspace.shared.frontmostApplication, permissions.isTrusted(for: nil) {
@@ -65,7 +66,17 @@ final class HackeyCoordinator {
         cancel()
         session.settings = settings
         SettingsFile.save(settings, to: settingsURL)
+        applyAppearanceAndKeys()
     }
+
+    /// Settings that act outside the key handler: badge letter size and the Caps Lock remap.
+    private func applyAppearanceAndKeys() {
+        overlay.labelFontSize = session.settings.labelSize.fontSize
+        CapsLockRemap.set(session.settings.capsLockAsOption)
+    }
+
+    /// Put Caps Lock back to normal when HacKey quits.
+    func shutDown() { CapsLockRemap.set(false) }
 
     var isTrusted: Bool { permissions.isTrusted(for: nil) }
 
@@ -75,6 +86,7 @@ final class HackeyCoordinator {
     func reloadSettingsFromDisk() {
         cancel()
         session.settings = SettingsFile.load(from: settingsURL)
+        applyAppearanceAndKeys()
     }
 
     func toggleLabelsOnly() {

@@ -114,6 +114,11 @@ struct PanelView: View {
                     }
                 }
                 section("General") {
+                    pickerRow("Label size", selection: Binding(get: { model.settings.labelSize }, set: { v in model.change { $0.labelSize = v } })) {
+                        ForEach(LabelSize.allCases, id: \.self) { Text($0.title).tag($0) }
+                    }
+                    toggleRow("Caps Lock works as Option", caption: "Option under your left little finger. Normal again when you turn this off or quit HacKey.",
+                              isOn: Binding(get: { model.settings.capsLockAsOption }, set: { on in model.change { $0.capsLockAsOption = on } }))
                     toggleRow("Open at login", caption: nil, isOn: Binding(get: { model.launchAtLogin }, set: { model.setLaunchAtLogin($0) }))
                     if let app = model.frontApp {
                         let ignored = model.settings.ignoredBundleIDs.contains(app.id)

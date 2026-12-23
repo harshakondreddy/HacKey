@@ -75,3 +75,17 @@ func numbersAreClamped(input: Int, targets: Int, speed: Int) throws {
     #expect(settings.arrowLayerOutput(for: KeyPress(key: "l", keyCode: 37, modifiers: .command))?.keyCode == 124)
     #expect(settings.arrowLayerOutput(for: KeyPress(key: "l", keyCode: 37, modifiers: .option)) == nil)
 }
+
+@Test func labelSizeAndCapsLockSurviveSavingAndAreOffOrMediumByDefault() throws {
+    #expect(Settings().capsLockAsOption == false)
+    #expect(Settings().labelSize == .medium)
+    var settings = Settings()
+    settings.labelSize = .large
+    settings.capsLockAsOption = true
+    let back = try JSONDecoder().decode(Settings.self, from: JSONEncoder().encode(settings))
+    #expect(back.labelSize == .large && back.capsLockAsOption)
+    // An old settings file without the new keys keeps the defaults.
+    let old = try JSONDecoder().decode(Settings.self, from: Data("{}".utf8))
+    #expect(old.labelSize == .medium && !old.capsLockAsOption)
+    #expect(LabelSize.large.fontSize > LabelSize.medium.fontSize && LabelSize.medium.fontSize > LabelSize.small.fontSize)
+}

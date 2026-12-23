@@ -6,12 +6,15 @@ import HackeyCore
 final class OverlayManager {
     private var windows: [NSScreen: OverlayWindow] = [:]
 
+    /// Size of the letters in the badges (from the Label size setting).
+    var labelFontSize: Double = 15
+
     func show(targets: [HintTarget], focusedID: UUID?, mode: Mode, query: String) {
         ensureWindows()
         let primaryHeight = NSScreen.screens.first?.frame.height ?? 0
         for (screen, window) in windows {
             let screenFrame = Geometry.quartzRect(fromCocoa: screen.frame, primaryHeight: primaryHeight)
-            window.update(targets: targets.filter { screenFrame.contains($0.point) }, focusedID: focusedID, mode: mode, query: query)
+            window.update(fontSize: CGFloat(labelFontSize), targets: targets.filter { screenFrame.contains($0.point) }, focusedID: focusedID, mode: mode, query: query)
             if !window.isVisible {
                 window.orderFrontRegardless()
             }
@@ -60,7 +63,8 @@ final class OverlayWindow: NSWindow {
         contentView = canvas
     }
 
-    func update(targets: [HintTarget], focusedID: UUID?, mode: Mode, query: String) {
+    func update(fontSize: CGFloat, targets: [HintTarget], focusedID: UUID?, mode: Mode, query: String) {
+        canvas.labelFontSize = fontSize
         canvas.targets = targets
         canvas.focusedID = focusedID
         canvas.mode = mode
@@ -76,6 +80,7 @@ final class OverlayCanvasView: NSView {
     var mode: Mode = .idle
     var query: String = ""
     var totalTargetCount: Int = 0
+    var labelFontSize: CGFloat = 15
     /// Badges drawn this pass, so later ones can step aside instead of hiding them.
     private var placed: [CGRect] = []
 
@@ -101,7 +106,7 @@ final class OverlayCanvasView: NSView {
         let isFocused = target.id == focusedID
 
         let attrs: [NSAttributedString.Key: Any] = [
-            .font: NSFont.monospacedSystemFont(ofSize: 11, weight: .bold),
+            .font: NSFont.monospacedSystemFont(ofSize: labelFontSize, weight: .bold),
             .foregroundColor: NSColor.black
         ]
 
@@ -110,8 +115,8 @@ final class OverlayCanvasView: NSView {
         // horizontal breathing room so 2-letter labels (e.g. "AS", "DJ") don't look
         // cramped/thin, while vertical padding stays tight so the badge doesn't grow
         // into a big square around the text.
-        let paddingX: CGFloat = 3.5
-        let paddingY: CGFloat = 1.5
+        let paddingX: CGFloat = labelFontSize * 0.32
+        let paddingY: CGFloat = labelFontSize * 0.14
         let width = size.width + paddingX * 2
         let height = size.height + paddingY
         var rect = Geometry.badgeRect(anchor: anchor, size: CGSize(width: width, height: height), bounds: bounds.size)

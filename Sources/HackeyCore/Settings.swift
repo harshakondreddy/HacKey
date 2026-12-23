@@ -37,6 +37,21 @@ public enum ArrowHold: String, CaseIterable, Sendable {
     public var title: String { rawValue.capitalized }
 }
 
+/// How big the letters inside the label badges are.
+public enum LabelSize: String, CaseIterable, Sendable {
+    case small, medium, large
+
+    public var fontSize: Double {
+        switch self {
+        case .small: return 11
+        case .medium: return 15
+        case .large: return 19
+        }
+    }
+
+    public var title: String { rawValue.capitalized }
+}
+
 public struct Settings: Equatable, Sendable {
     public var clickPrimary = KeyCombo(keyCode: KeyCode.k, modifiers: [.command, .shift])
     public var clickSecondary = KeyCombo(keyCode: KeyCode.k, modifiers: [.command, .option])
@@ -53,6 +68,9 @@ public struct Settings: Equatable, Sendable {
     public var arrowLayerEnabled = false
     public var arrowHold = ArrowHold.option
     public var arrowKeys = ScrollKeys.ijkl
+    public var labelSize = LabelSize.medium
+    /// Remap Caps Lock to Option (system-wide, while HacKey runs) so Option is under the left little finger.
+    public var capsLockAsOption = false
     public var maxTargets = 160
     public var ignoredBundleIDs: Set<String> = []
 
@@ -69,7 +87,7 @@ extension Settings: Codable {
         case clickPrimary = "clickActivationPrimary"
         case clickSecondary = "clickActivationSecondary"
         case scroll = "scrollActivation"
-        case labelsOnlyMode, continuousMode, returnToClick, scrollSpeed, scrollKeys, arrowLayerEnabled, arrowHold, arrowKeys, maxTargets, ignoredBundleIDs
+        case labelsOnlyMode, continuousMode, returnToClick, scrollSpeed, scrollKeys, arrowLayerEnabled, arrowHold, arrowKeys, labelSize, capsLockAsOption, maxTargets, ignoredBundleIDs
     }
 
     public init(from decoder: Decoder) throws {
@@ -94,6 +112,8 @@ extension Settings: Codable {
         arrowLayerEnabled = read(Bool.self, .arrowLayerEnabled) ?? arrowLayerEnabled
         arrowHold = read(String.self, .arrowHold).flatMap(ArrowHold.init(rawValue:)) ?? arrowHold
         arrowKeys = read(String.self, .arrowKeys).flatMap(ScrollKeys.init(rawValue:)) ?? arrowKeys
+        labelSize = read(String.self, .labelSize).flatMap(LabelSize.init(rawValue:)) ?? labelSize
+        capsLockAsOption = read(Bool.self, .capsLockAsOption) ?? capsLockAsOption
         if let speed = read(Int.self, .scrollSpeed) {
             scrollSpeed = Int32(clamping: speed).clamped(to: Self.scrollSpeedRange)
         }
@@ -116,6 +136,8 @@ extension Settings: Codable {
         try values.encode(arrowLayerEnabled, forKey: .arrowLayerEnabled)
         try values.encode(arrowHold.rawValue, forKey: .arrowHold)
         try values.encode(arrowKeys.rawValue, forKey: .arrowKeys)
+        try values.encode(labelSize.rawValue, forKey: .labelSize)
+        try values.encode(capsLockAsOption, forKey: .capsLockAsOption)
         try values.encode(maxTargets, forKey: .maxTargets)
         try values.encode(ignoredBundleIDs.sorted(), forKey: .ignoredBundleIDs)
     }
