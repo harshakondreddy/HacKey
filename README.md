@@ -1,158 +1,119 @@
 # HacKey
 
-HacKey is a local-first macOS keyboard navigation tool inspired by Vimium and Homerow. It scans the frontmost window's Accessibility tree, displays keyboard labels over actionable elements, and lets you click or scroll without reaching for the mouse.
+Click, scroll and move the cursor on a Mac without leaving the keyboard. HacKey puts small letter labels on everything clickable in the app in front of you (and in the menu bar, open menus, status icons and the Dock). Type a name or a label, press Return, done. Think Shortcat, Vimium or Homerow, for every app.
 
-> **Status: In development.** Features and setup instructions may change. Accessibility coverage varies by application.
+- **Fast:** a scan takes roughly 50 to 500 ms, depending on the app.
+- **Fuzzy:** `dwnlds` finds *Downloads*, `ss` finds *System Settings*.
+- **One permission:** Accessibility. No screen recording, no input monitoring, no network, no telemetry.
+- **Lives in the menu bar:** every setting is a switch or pop-up in one panel.
 
-## Requirements
+> Status: early release (0.3). Accessibility coverage varies by app; see [Known limits](#known-limits).
 
-- macOS 13 (Ventura) or later.
-- Xcode Command Line Tools for building and testing with Swift.
-- Accessibility permission for the built `Hackey` executable.
+## Install
 
-## Install as an app
+1. Download **HacKey-x.y.z.dmg** (or the `.zip`) from the [Releases page](https://github.com/harshakondreddy/HacKey/releases) and drag **HacKey** to **Applications**.
+2. First launch: **right-click HacKey → Open → Open**. The build is not notarized by Apple, so a plain double-click is refused once. (Or: `xattr -dr com.apple.quarantine /Applications/HacKey.app`.)
+3. Click the keyboard icon in the menu bar. HacKey explains and asks for **Accessibility**. Turn HacKey on in the list that opens.
+4. Press `⇧⌘K`, type a name, press Return.
 
-Run `scripts/build-app.sh`, then drag `build/HacKey.app` to Applications. It lives in the menu bar (keyboard icon) and asks only for **Accessibility**. Click the icon to open the settings panel (there is no separate Settings window; right-click the icon to quit). It has real switches and pop-up menus, grouped as Shortcuts (click to record a new one, ↺ to reset), Click mode (search by name, press Return to click, continuous mode), Scroll mode (scroll keys, speed), Arrow keys while typing, and General (open at login, turn off in the current app). The footer shows whether Accessibility, the only permission HacKey needs, is granted, and flags Screen Recording or Input Monitoring if they are on but unneeded. `scripts/build-app.sh` signs with a certificate named "HacKey Local Signing" if you have one (so the Accessibility grant survives rebuilds), otherwise ad-hoc. Ad-hoc signed builds lose the Accessibility grant on rebuild; set `HACKEY_SIGN_IDENTITY` to a code-signing certificate to keep it.
+Needs macOS 13 (Ventura) or later.
 
-## Build and Run
+**Updating:** release builds are ad-hoc signed, so macOS forgets the Accessibility grant when you install a newer version. Remove HacKey from the Accessibility list with “−”, add it again with “+”. Building it yourself with a stable certificate avoids this (see [Build from source](#build-from-source)).
 
-1. Download or clone this repository.
-2. Open a terminal in the repository folder containing `Package.swift`.
-3. Run `swift build`.
-4. Start HacKey with `swift run` or `./.build/debug/Hackey`.
+## Using it
 
-The debug executable is produced at `.build/debug/Hackey`. The executable name is `Hackey`, even though the repository is named `HacKey`.
+| Action | Default shortcut |
+|---|---|
+| Click mode on/off | `⇧⌘K` (also `⌥⌘K`) |
+| Scroll mode on/off | `⇧⌘J` |
 
-For development, keep the terminal session open while the app runs. Console diagnostics are available there. A **Hackey** item appears in the macOS menu bar.
+### Click mode
+Labels appear. Then:
 
-### First Launch: Accessibility Permission
+- **Type** part of a name (fuzzy) or a label's letters. The best match is highlighted.
+- **Return** clicks it. **⇧Return** right-clicks. **⌘Return** command-clicks (open a link in a new tab). In Finder, Return on a file name opens it.
+- **Tab / ⇧Tab / Ctrl+Y** move the highlight. **⌥ + letters** pick a label directly. **Delete** edits what you typed.
+- **Esc** leaves. A mouse click, switching apps, or ⌘/⌃ shortcuts also leave (and the shortcut still reaches the app).
+- Open menus take over: after you open a menu (right-click or menu bar), only its items are labelled.
+- Return with nothing typed does nothing.
 
-Grant access in **System Settings → Privacy & Security**:
+### Scroll mode
+Digits pick a scroll area (the biggest one is 0). Scroll with the arrow keys or the letters you chose (`H J K L`, `I J K L` or `W A S D`). Hold ⇧ to go ten times as far. Apps with no scroll area scroll the window.
 
-- **macOS 27.3 or later:** **System & App Protection Override**. The Accessibility page there only lists assistive tools. If you choose individual apps, HacKey activates only over those.
-- **Earlier versions:** **Accessibility** (**Device Control and Data Access** on 27.0 to 27.2).
+### Arrow keys while typing (optional)
+Hold Option, Command or Control and press `I J K L` (or `H J K L` / `W A S D`) to send arrow keys in any app, so your hands stay on the home row. ⇧ selects text; with Option held, ⌘ jumps to the line start or end. Off by default. Option takes over ⌥I/J/K/L (special characters), Command takes over ⌘I/J/K/L; the panel tells you which.
 
-HacKey requires this permission to inspect application interfaces and perform interactions. If permission appears enabled but interactions do not work, quit HacKey, check that the entry corresponds to the executable you are running, and relaunch. You may need to remove and re-add the entry.
+## Settings panel
+Click the menu-bar icon (right-click for Quit).
 
-### Restarting After Changes
+| Section | What you can change |
+|---|---|
+| Shortcuts | Click and Scroll shortcuts. Click one, press the new keys (⇧ ⌥ ⌃ ⌘ with a key, or a function key; a bare letter is refused). ↺ resets. |
+| Click mode | **Search by name** (off: labels only, a full label clicks at once). **Press Return to click** (off: HacKey clicks by itself 0.4 s after you stop typing, once one match is left; ⇧Return still right-clicks). **Continuous mode** (stay in Click mode after each click, until Esc). |
+| Scroll mode | Scroll keys, speed. |
+| Arrow keys while typing | On/off, hold key, letters. |
+| General | Open at login. Turn HacKey off in the app you were just using. |
+| Footer | Accessibility status, a note if unneeded permissions are on, Restore defaults, Quit. |
 
-Quit the existing instance through **Hackey → Quit Hackey** before rebuilding and relaunching. Avoid running multiple instances: they can compete for global shortcuts and event handling.
+Settings live in `~/Library/Application Support/Hackey/settings.json` (created on first launch; an invalid file is copied to `settings.json.invalid` before defaults return). Keys: `clickActivationPrimary`, `clickActivationSecondary`, `scrollActivation`, `labelsOnlyMode`, `returnToClick`, `continuousMode`, `scrollKeys` (`vim`/`ijkl`/`wasd`), `scrollSpeed`, `arrowLayerEnabled`, `arrowHold` (`option`/`command`/`control`), `arrowKeys`, `maxTargets`, `ignoredBundleIDs`. Quit HacKey before editing the file by hand.
 
-Run `swift build` after changes, then start the executable again.
+The full feature and screen list is in [docs/FEATURES.md](docs/FEATURES.md).
 
-## Tests
+## Permissions and privacy
+HacKey reads other apps' interface (buttons, fields, menus) through the macOS Accessibility API and sends clicks and keys. Everything stays on your Mac: no network access, no logging to disk, no telemetry, no accounts. On macOS 27.3 and later the entry is under **System Settings → Privacy & Security → System & App Protection Override**; before that, under **Accessibility**.
 
-| Command | What it checks | Needs |
+## Build from source
+
+Needs macOS 13+, Xcode command line tools (Swift 6).
+
+```bash
+swift build            # debug build
+swift run              # run it (keep the terminal open for diagnostics)
+swift test             # unit tests (also run on Linux in CI)
+scripts/build-app.sh   # build/HacKey.app, a menu-bar app
+scripts/package.sh     # dist/HacKey-<version>.dmg + .zip + SHA256SUMS
+```
+
+**Keep the Accessibility grant across rebuilds:** `build-app.sh` signs with a certificate named “HacKey Local Signing” if you have one (Keychain Access → Certificate Assistant → Create a Certificate → type *Code Signing*), or any identity in `HACKEY_SIGN_IDENTITY`. Without one it signs ad-hoc and macOS forgets the grant each rebuild. `package.sh` always signs ad-hoc so release files do not depend on your machine.
+
+Quit a running HacKey (menu-bar icon → right-click → Quit) before relaunching a new build: a second copy quits at once.
+
+### Tests
+| Command | Checks | Needs |
 |---|---|---|
-| `swift test` | Keyboard behaviour, settings, labels, geometry (`HackeyCore`) | macOS or Linux |
-| `scripts/e2e.sh` | The real app against a fixture window | macOS desktop, Accessibility permission for both built binaries |
-| `scripts/e2e-app.sh` | The same test, packaged as an app | The same permission, for `.build/HackeyE2E.app` only, not your terminal |
+| `swift test` | Keyboard logic, settings, labels, geometry (`HackeyCore`) | macOS or Linux |
+| `scripts/e2e.sh` | The real app against a fixture window | macOS desktop, Accessibility for the built binaries |
+| `scripts/e2e-app.sh` | The same, packaged as an app | Accessibility for `.build/HackeyE2E.app` |
 
-CI runs both on every pull request. See [docs/TEST_PLAN.md](docs/TEST_PLAN.md) and [docs/BUGS.md](docs/BUGS.md).
+CI (`.github/workflows/ci.yml`) runs them on every pull request. See [docs/TEST_PLAN.md](docs/TEST_PLAN.md) (manual cases per app) and [docs/BUGS.md](docs/BUGS.md) (every bug found and its fix).
 
-## Default Global Shortcuts
+## Releasing
+The pipeline in `.github/workflows/release.yml` builds, tests, packages and publishes a release:
 
-| Action | Shortcut |
-|---|---|
-| Toggle Click mode | `Cmd+Shift+K` |
-| Toggle Click mode, secondary shortcut | `Cmd+Option+K` |
-| Toggle Scroll mode | `Cmd+Shift+J` |
+```bash
+echo 0.3.1 > VERSION            # bump
+git commit -am "Release 0.3.1" && git tag v0.3.1
+git push origin main v0.3.1     # the tag starts the pipeline
+```
 
-These shortcuts use two modifiers to reduce conflicts with ordinary typing. They can still conflict with shortcuts configured in other applications.
+A few minutes later **HacKey-0.3.1.dmg**, **.zip** and **SHA256SUMS** appear on the Releases page, with the install notes from `docs/RELEASE_NOTES.md`. Run it by hand from the Actions tab to only build and download the files as an artifact.
 
-## Click Mode
-
-Activate Click mode over an application window. HacKey displays short labels over the actionable elements it finds.
-
-- **Search:** Type letters, numbers, spaces, or `_ - . /` to search visible target text. Matching is case-insensitive and fuzzy, ranked by exact match, prefix, word start, substring, initials, then close letters. Press `Return` to click the focused result; a `Return` pressed before the scan finishes is remembered.
-- **Badge letters:** typing a badge's letters (for a `dt` badge, type `d`, `t`) selects that element first; press `Return` to click it. Holding `Option` while typing clicks as soon as the label is complete.
-- **Fuzzy names:** `dwnl` finds `Downloads`, `ss` finds `System Settings`. Turn **Search by name** off in Settings for keystroke-only use: only badge letters are read and a complete label clicks at once.
-- **Continuous mode:** with **Continuous mode** on, Click mode re-scans after each click and continues until `Escape`.
-- **Whole screen:** besides the frontmost window, the app's menu bar, every app's menu-bar icons and (if not auto-hidden) the Dock get badges.
-- **Cycle targets:** Use `Tab` to move forward or `Ctrl+Y` to move backward.
-- **Left-click:** `Return`.
-- **Right-click:** `Shift+Return`.
-- **Command-click:** `Cmd+Return`, for example to open a supported link in a new tab.
-- **Edit search:** `Delete` or `Backspace` removes the last character.
-- **Exit:** `Escape` leaves Click mode without clicking. Other `Cmd` or `Control` shortcuts, a mouse click, or switching apps also exit, and the shortcut reaches the app.
-
-## Arrow keys while typing
-
-Panel → **Arrow keys while typing** (off by default). Hold a key (Option, Command or Control) and press `I J K L` (or `H J K L` / `W A S D`) to send up, left, down, right in any app, so your hands stay on the home row. The hold key is used up, so `Shift` still selects and, with Option held, `Command` jumps to the line start/end. It is skipped in apps on the ignore list and while Click/Scroll mode is active. With Option as the hold key, ⌥I/J/K/L no longer type their special characters; with Command, ⌘I/J/K/L app shortcuts are taken over.
-
-## Scroll Mode
-
-Activate Scroll mode to find scrollable areas in the frontmost window.
-
-- Arrow keys, plus the letters you pick under **Scroll keys** in the panel (`H J K L`, `I J K L` laid out like arrows, or `W A S D`): scroll the focused area. Add `Shift` to move ten times as far.
-- `0`–`9`: Select a numbered scrollable area.
-- `Tab` / `Ctrl+Y`: Cycle forward or backward through scrollable areas.
-- `Escape`: Exit Scroll mode.
-
-## Menu Bar Controls
-
-The **Hackey** menu includes:
-
-- **Activate Click Mode / Activate Scroll Mode:** Enter a navigation mode without using its shortcut.
-- **Show Diagnostics:** Open the status window.
-- **Run System Coverage Audit:** Inspect target coverage across supported applications and windows for diagnostics.
-- **Toggle Labels-only Mode:** Disable text search and use only Option-modified badge selection.
-- **Ignore/Un-ignore Current App:** Control whether HacKey activates over the current application.
-- **Reload Settings:** Reload the settings file without restarting.
-- **Reveal Settings File in Finder:** Locate the settings file.
-- **Quit Hackey:** Stop the application.
-
-## Settings
-
-Settings are stored at `~/Library/Application Support/Hackey/settings.json`. The file is created with defaults on first launch.
-
-Quit HacKey before editing, or use **Reload Settings** after saving changes. An invalid file is copied to `settings.json.invalid` before defaults are restored. Shortcuts need `command`, `option`, or `control`.
-
-| Setting | Purpose |
-|---|---|
-| `clickActivationPrimary` | Primary Click-mode shortcut. |
-| `clickActivationSecondary` | Secondary Click-mode shortcut. |
-| `scrollActivation` | Scroll-mode shortcut. |
-| `labelsOnlyMode` | Enable badge selection without text search. |
-| `scrollSpeed` | Scroll distance in pixels per navigation keystroke. |
-| `maxTargets` | Maximum targets displayed for a scan. |
-| `ignoredBundleIDs` | Application bundle identifiers excluded from activation. |
-
-Shortcut settings contain `key`, `keyCode`, and `modifiers`. Supported modifier names are `command`, `shift`, `option`, and `control`.
+Not done yet: Developer ID signing and notarization (needs a paid Apple Developer account; once you have one, sign in `package.sh` and add `notarytool` to the workflow, which also removes the right-click-Open step and the re-grant on update).
 
 ## Architecture
+- `Sources/HackeyCore/`: pure logic, no AppKit: the session state machine (`Session`), settings, fuzzy matching, labels, geometry.
+- `Sources/Hackey/`: the app. `AXElementScanner` reads the Accessibility tree (batched, parallel, with per-app handling for Finder, Chromium/Electron and menus); `HotkeyMonitor` is the global key tap; `InteractionPerformer` posts clicks, scrolls and keys; `OverlayManager` draws the labels; `PanelView` is the settings panel; `AppDelegate` is the menu-bar item.
+- `Sources/HackeyE2E/`: a fixture window used by the end-to-end test.
 
-- **`AXElementScanner.swift`:** Traverses the frontmost application's Accessibility tree within depth, time, and node-count limits, filtering and deduplicating interaction targets.
-- **`HackeyCore/`:** Platform-independent logic: mode state machine, settings, labels, geometry.
-- **`HackeyCoordinator.swift`:** Connects `HackeyCore` to scanning, overlays, and input events.
-- **`HotkeyMonitor.swift`:** Handles global shortcuts and captures navigation keystrokes through a `CGEventTap`.
-- **`InteractionPerformer.swift`:** Performs clicks and scrolling using synthetic `CGEvent` input at target coordinates.
-- **`OverlayManager.swift`:** Draws target-label overlays across screens.
-- **`AppDelegate.swift`:** Handles application lifecycle and the menu bar interface.
-
-## Known Limitations
-
-- Labels may overlap in dense interfaces. Confirm the focused target before activating it.
-- Accessibility coverage depends on the application's framework and implementation. Some Electron and custom-drawn interfaces may expose fewer actionable elements.
-- Menu bar items and open menus are not scanned yet.
-- Generated input can trigger real application actions. Use care around destructive controls and permission dialogs.
-
-## Development Notes
-
-- Keep generated `.build/` output out of version control; Swift regenerates it locally.
-- Keep source, tests, and `Package.swift` together when building the project.
-- The local `references/` folder is not part of this repository. Upstream inspiration is linked below rather than bundled.
+## Known limits
+- Only what is on screen can be picked by name; things scrolled out of view cannot.
+- Electron apps (Notion, VS Code, Claude) show little for a moment right after they first open.
+- Secure input (password fields, Terminal's Secure Keyboard Entry) hides keys from every keyboard tool, including HacKey.
+- Labels can overlap in very dense interfaces. Synthetic clicks can trigger real actions: check the highlight before pressing Return on destructive controls.
+- Accessibility coverage depends on each app; some custom-drawn interfaces expose few elements.
 
 ## References
+Inspired by [Shortcat](https://shortcat.app), [Vimium](https://github.com/philc/vimium), [vimac](https://github.com/nchudleigh/vimac) and [Homerow](https://www.homerow.app).
 
-HacKey draws inspiration from:
-
-- [Vimium](https://github.com/philc/vimium): Keyboard navigation for the browser.
-- [vimac](https://github.com/nchudleigh/vimac): Vimium-style keyboard navigation for macOS.
-- [homerow](https://github.com/nchudleigh/homerow): Keyboard-driven clicking and scrolling for macOS.
-
-## Privacy and Project Scope
-
-HacKey is intended for local personal use. It accesses application interface information through macOS Accessibility APIs to identify navigation targets.
-
-The project has no license-key, payment, or telemetry functionality. This development version is not a packaged installer or a production-readiness guarantee.
+## License
+No license file yet: add one (for example MIT) before inviting contributions.

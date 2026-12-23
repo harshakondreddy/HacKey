@@ -6,6 +6,8 @@
 # Assistant > Create a Certificate > Code Signing) to keep it.
 set -euo pipefail
 cd "$(dirname "$0")/.."
+version="${HACKEY_VERSION:-$(tr -d '[:space:]' < VERSION)}"
+build="${HACKEY_BUILD:-$(git rev-list --count HEAD 2>/dev/null || echo 1)}"
 swift build -c release
 app="$PWD/build/HacKey.app"
 rm -rf "$app"
@@ -25,15 +27,16 @@ cat > "$app/Contents/Info.plist" <<'PLIST'
 <key>CFBundleIconFile</key><string>AppIcon</string>
 <key>CFBundleExecutable</key><string>Hackey</string>
 <key>CFBundlePackageType</key><string>APPL</string>
-<key>CFBundleShortVersionString</key><string>0.2.0</string>
-<key>CFBundleVersion</key><string>2</string>
+<key>CFBundleShortVersionString</key><string>__VERSION__</string>
+<key>CFBundleVersion</key><string>__BUILD__</string>
 <key>LSMinimumSystemVersion</key><string>13.0</string>
 <key>LSUIElement</key><true/>
 </dict></plist>
 PLIST
+sed -i '' -e "s/__VERSION__/$version/" -e "s/__BUILD__/$build/" "$app/Contents/Info.plist"
 # A stable identity keeps the Accessibility grant across rebuilds; fall back to ad-hoc.
 identity="${HACKEY_SIGN_IDENTITY:-HacKey Local Signing}"
 security find-identity -p codesigning | grep -q "\"$identity\"" || identity="-"
 codesign --force --sign "$identity" "$app"
 echo "Signed with: $identity"
-echo "Built $app"
+echo "Built $app (version $version, build $build)"

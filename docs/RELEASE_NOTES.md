@@ -1,0 +1,11 @@
+## Install
+
+1. Download `HacKey-<version>.dmg` (or the `.zip`) below, open it and drag **HacKey** to **Applications**.
+2. The first time, **right-click HacKey → Open → Open** (the build is not notarized by Apple, so a plain double-click is refused once).
+3. Click the keyboard icon in the menu bar. HacKey asks for one permission: **Accessibility**.
+
+Needs macOS 13 or later. Shortcuts: Click mode ⇧⌘K, Scroll mode ⇧⌘J. Change everything from the menu-bar panel.
+
+Because the build is ad-hoc signed, macOS forgets the Accessibility permission each time you install a newer version: remove HacKey from the Accessibility list with “−” and add it again.
+
+Verify the download: `shasum -a 256 -c SHA256SUMS`.
