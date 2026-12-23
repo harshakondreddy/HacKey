@@ -155,7 +155,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     }
 
     private func scrollKeysMenu(current: ScrollKeys) -> NSMenuItem {
-        let item = NSMenuItem(title: "Scroll keys    \(current.letters.map { $0.uppercased() }.joined(separator: " "))", action: nil, keyEquivalent: "")
+        let item = NSMenuItem(title: "Scroll keys    \(current.title)", action: nil, keyEquivalent: "")
         let submenu = NSMenu()
         for keys in ScrollKeys.allCases {
             submenu.addItem(ActionItem(keys.title, checked: keys == current) { [self] in change { $0.scrollKeys = keys } })
