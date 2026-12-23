@@ -61,6 +61,8 @@ final class HackeyCoordinator {
         didSet { onRecordingChange?(recordingSlot) }
     }
     var onRecordingChange: ((ShortcutSlot?) -> Void)?
+    /// Tells the panel which look to use (nil: the system's).
+    var onAppearanceChange: ((NSAppearance?) -> Void)?
 
     func update(_ settings: Settings) {
         cancel()
@@ -69,9 +71,19 @@ final class HackeyCoordinator {
         applyAppearanceAndKeys()
     }
 
+    var currentAppearance: NSAppearance? {
+        switch session.settings.appearance {
+        case .system: return nil
+        case .light: return NSAppearance(named: .aqua)
+        case .dark: return NSAppearance(named: .darkAqua)
+        }
+    }
+
     /// Settings that act outside the key handler: badge letter size and the Caps Lock remap.
     private func applyAppearanceAndKeys() {
         overlay.labelFontSize = session.settings.labelSize.fontSize
+        overlay.appearance = currentAppearance
+        onAppearanceChange?(currentAppearance)
         CapsLockRemap.set(session.settings.capsLockAsOption)
     }
 

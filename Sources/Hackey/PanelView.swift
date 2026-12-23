@@ -76,6 +76,12 @@ struct PanelView: View {
             header
             Divider()
             VStack(alignment: .leading, spacing: 14) {
+                Picker("Appearance", selection: Binding(get: { model.settings.appearance }, set: { v in model.change { $0.appearance = v } })) {
+                    ForEach(AppearanceMode.allCases, id: \.self) { Text($0 == .system ? "System" : $0.title).tag($0) }
+                }
+                .pickerStyle(.segmented)
+                .labelsHidden()
+                .accessibilityLabel("Appearance")
                 section("Shortcuts") {
                     shortcutRow("Click mode", slot: .click, combo: model.settings.clickPrimary, fallback: defaults.clickPrimary)
                     shortcutRow("Scroll mode", slot: .scroll, combo: model.settings.scroll, fallback: defaults.scroll)

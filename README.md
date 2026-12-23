@@ -85,10 +85,11 @@ Click the menu-bar icon (right-click for Quit).
 | Click mode | **Search by name** (off: labels only, a full label clicks at once). **Press Return to click** (off: HacKey clicks by itself 0.4 s after you stop typing, once one match is left; ⇧Return still right-clicks). **Continuous mode** (stay in Click mode after each click, until Esc). |
 | Scroll mode | Scroll keys, speed. |
 | Arrow keys while typing | On/off, hold key, letters. |
+| Top of the panel | **Appearance**: System (follows macOS), Light or Dark, for the panel and the badges. |
 | General | **Label size** (Small, Medium, Large letters in the badges). **Caps Lock works as Option** (remaps Caps Lock with macOS's own `hidutil`, needs no extra permission; undone when you turn it off or quit HacKey, or restart the Mac). Open at login. Turn HacKey off in the app you were just using. |
 | Footer | Accessibility status, a note if unneeded permissions are on, Restore defaults, Quit. |
 
-Settings live in `~/Library/Application Support/Hackey/settings.json` (created on first launch; an invalid file is copied to `settings.json.invalid` before defaults return). Keys: `clickActivationPrimary`, `clickActivationSecondary`, `scrollActivation`, `labelsOnlyMode`, `returnToClick`, `continuousMode`, `scrollKeys` (`vim`/`ijkl`/`wasd`), `scrollSpeed`, `labelSize` (`small`/`medium`/`large`), `capsLockAsOption`, `arrowLayerEnabled`, `arrowHold` (`option`/`command`/`control`), `arrowKeys`, `maxTargets`, `ignoredBundleIDs`. Quit HacKey before editing the file by hand.
+Settings live in `~/Library/Application Support/Hackey/settings.json` (created on first launch; an invalid file is copied to `settings.json.invalid` before defaults return). Keys: `clickActivationPrimary`, `clickActivationSecondary`, `scrollActivation`, `labelsOnlyMode`, `returnToClick`, `continuousMode`, `scrollKeys` (`vim`/`ijkl`/`wasd`), `scrollSpeed`, `appearance` (`system`/`light`/`dark`), `labelSize` (`small`/`medium`/`large`), `capsLockAsOption`, `arrowLayerEnabled`, `arrowHold` (`option`/`command`/`control`), `arrowKeys`, `maxTargets`, `ignoredBundleIDs`. Quit HacKey before editing the file by hand.
 
 The full feature and screen list is in [docs/FEATURES.md](docs/FEATURES.md).
 

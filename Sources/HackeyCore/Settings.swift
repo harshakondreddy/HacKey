@@ -37,6 +37,12 @@ public enum ArrowHold: String, CaseIterable, Sendable {
     public var title: String { rawValue.capitalized }
 }
 
+/// Which look HacKey uses: the system's, or always light or dark (handy to preview both).
+public enum AppearanceMode: String, CaseIterable, Sendable {
+    case system, light, dark
+    public var title: String { rawValue.capitalized }
+}
+
 /// How big the letters inside the label badges are.
 public enum LabelSize: String, CaseIterable, Sendable {
     case small, medium, large
@@ -68,6 +74,7 @@ public struct Settings: Equatable, Sendable {
     public var arrowLayerEnabled = false
     public var arrowHold = ArrowHold.option
     public var arrowKeys = ScrollKeys.ijkl
+    public var appearance = AppearanceMode.system
     public var labelSize = LabelSize.medium
     /// Remap Caps Lock to Option (system-wide, while HacKey runs) so Option is under the left little finger.
     public var capsLockAsOption = false
@@ -87,7 +94,7 @@ extension Settings: Codable {
         case clickPrimary = "clickActivationPrimary"
         case clickSecondary = "clickActivationSecondary"
         case scroll = "scrollActivation"
-        case labelsOnlyMode, continuousMode, returnToClick, scrollSpeed, scrollKeys, arrowLayerEnabled, arrowHold, arrowKeys, labelSize, capsLockAsOption, maxTargets, ignoredBundleIDs
+        case labelsOnlyMode, continuousMode, returnToClick, scrollSpeed, scrollKeys, arrowLayerEnabled, arrowHold, arrowKeys, appearance, labelSize, capsLockAsOption, maxTargets, ignoredBundleIDs
     }
 
     public init(from decoder: Decoder) throws {
@@ -112,6 +119,7 @@ extension Settings: Codable {
         arrowLayerEnabled = read(Bool.self, .arrowLayerEnabled) ?? arrowLayerEnabled
         arrowHold = read(String.self, .arrowHold).flatMap(ArrowHold.init(rawValue:)) ?? arrowHold
         arrowKeys = read(String.self, .arrowKeys).flatMap(ScrollKeys.init(rawValue:)) ?? arrowKeys
+        appearance = read(String.self, .appearance).flatMap(AppearanceMode.init(rawValue:)) ?? appearance
         labelSize = read(String.self, .labelSize).flatMap(LabelSize.init(rawValue:)) ?? labelSize
         capsLockAsOption = read(Bool.self, .capsLockAsOption) ?? capsLockAsOption
         if let speed = read(Int.self, .scrollSpeed) {
@@ -136,6 +144,7 @@ extension Settings: Codable {
         try values.encode(arrowLayerEnabled, forKey: .arrowLayerEnabled)
         try values.encode(arrowHold.rawValue, forKey: .arrowHold)
         try values.encode(arrowKeys.rawValue, forKey: .arrowKeys)
+        try values.encode(appearance.rawValue, forKey: .appearance)
         try values.encode(labelSize.rawValue, forKey: .labelSize)
         try values.encode(capsLockAsOption, forKey: .capsLockAsOption)
         try values.encode(maxTargets, forKey: .maxTargets)

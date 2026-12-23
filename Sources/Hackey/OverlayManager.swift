@@ -8,13 +8,15 @@ final class OverlayManager {
 
     /// Size of the letters in the badges (from the Label size setting).
     var labelFontSize: Double = 15
+    /// nil follows the system.
+    var appearance: NSAppearance?
 
     func show(targets: [HintTarget], focusedID: UUID?, mode: Mode, query: String) {
         ensureWindows()
         let primaryHeight = NSScreen.screens.first?.frame.height ?? 0
         for (screen, window) in windows {
             let screenFrame = Geometry.quartzRect(fromCocoa: screen.frame, primaryHeight: primaryHeight)
-            window.update(fontSize: CGFloat(labelFontSize), targets: targets.filter { screenFrame.contains($0.point) }, focusedID: focusedID, mode: mode, query: query)
+            window.update(fontSize: CGFloat(labelFontSize), appearance: appearance, targets: targets.filter { screenFrame.contains($0.point) }, focusedID: focusedID, mode: mode, query: query)
             if !window.isVisible {
                 window.orderFrontRegardless()
             }
@@ -63,8 +65,9 @@ final class OverlayWindow: NSWindow {
         contentView = canvas
     }
 
-    func update(fontSize: CGFloat, targets: [HintTarget], focusedID: UUID?, mode: Mode, query: String) {
+    func update(fontSize: CGFloat, appearance: NSAppearance?, targets: [HintTarget], focusedID: UUID?, mode: Mode, query: String) {
         canvas.labelFontSize = fontSize
+        canvas.appearance = appearance
         canvas.targets = targets
         canvas.focusedID = focusedID
         canvas.mode = mode

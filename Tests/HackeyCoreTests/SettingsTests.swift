@@ -89,3 +89,12 @@ func numbersAreClamped(input: Int, targets: Int, speed: Int) throws {
     #expect(old.labelSize == .medium && !old.capsLockAsOption)
     #expect(LabelSize.large.fontSize > LabelSize.medium.fontSize && LabelSize.medium.fontSize > LabelSize.small.fontSize)
 }
+
+@Test func appearanceDefaultsToSystemAndIsSaved() throws {
+    #expect(Settings().appearance == .system)
+    var settings = Settings()
+    settings.appearance = .dark
+    let back = try JSONDecoder().decode(Settings.self, from: JSONEncoder().encode(settings))
+    #expect(back.appearance == .dark)
+    #expect(try JSONDecoder().decode(Settings.self, from: Data("{}".utf8)).appearance == .system)
+}

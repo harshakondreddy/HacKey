@@ -23,6 +23,10 @@ final class Hackey {
             MainActor.assumeIsolated { writePanelPreview(to: CommandLine.arguments[flag + 1], arrowsOn: on, dark: !CommandLine.arguments.contains("--light")) }
             return
         }
+        if let flag = CommandLine.arguments.firstIndex(of: "--write-design-concept"), CommandLine.arguments.indices.contains(flag + 1) {
+            MainActor.assumeIsolated { writeDesignConcept(to: CommandLine.arguments[flag + 1], dark: !CommandLine.arguments.contains("--light")) }
+            return
+        }
         if let flag = CommandLine.arguments.firstIndex(of: "--write-labels-preview"), CommandLine.arguments.indices.contains(flag + 1) {
             MainActor.assumeIsolated { writeLabelsPreview(to: CommandLine.arguments[flag + 1], dark: !CommandLine.arguments.contains("--light")) }
             return
@@ -139,4 +143,110 @@ private func writeLabelsPreview(to path: String, dark: Bool) {
     canvas.displayIgnoringOpacity(canvas.bounds, in: context)
     NSGraphicsContext.restoreGraphicsState()
     try? rep.representation(using: .png, properties: [:])?.write(to: URL(fileURLWithPath: path))
+}
+
+
+/// A concept sketch of a glass-style redesign (not the shipped UI), for design discussion.
+@MainActor
+private func writeDesignConcept(to path: String, dark: Bool) {
+    let view = DesignConceptView(dark: dark).frame(width: 1100, height: 640)
+    let host = NSHostingView(rootView: view)
+    host.appearance = NSAppearance(named: dark ? .darkAqua : .aqua)
+    host.frame = NSRect(x: 0, y: 0, width: 1100, height: 640)
+    host.layoutSubtreeIfNeeded()
+    guard let rep = host.bitmapImageRepForCachingDisplay(in: host.bounds) else { return }
+    host.cacheDisplay(in: host.bounds, to: rep)
+    try? rep.representation(using: .png, properties: [:])?.write(to: URL(fileURLWithPath: path))
+}
+
+private struct DesignConceptView: View {
+    let dark: Bool
+
+    private func glass(_ radius: CGFloat) -> some View {
+        RoundedRectangle(cornerRadius: radius, style: .continuous)
+            .fill(LinearGradient(colors: [.white.opacity(dark ? 0.16 : 0.55), .white.opacity(dark ? 0.06 : 0.25)], startPoint: .topLeading, endPoint: .bottomTrailing))
+            .overlay(RoundedRectangle(cornerRadius: radius, style: .continuous)
+                .strokeBorder(LinearGradient(colors: [.white.opacity(dark ? 0.35 : 0.8), .white.opacity(0.05)], startPoint: .topLeading, endPoint: .bottomTrailing), lineWidth: 1))
+            .shadow(color: .black.opacity(dark ? 0.45 : 0.18), radius: 18, y: 8)
+    }
+
+    private func keycap(_ letter: String, focused: Bool = false) -> some View {
+        Text(letter).font(.system(size: 17, weight: .bold, design: .rounded)).foregroundStyle(focused ? .black : (dark ? .white : .black))
+            .frame(width: 28, height: 28)
+            .background(RoundedRectangle(cornerRadius: 9, style: .continuous).fill(focused ? AnyShapeStyle(Color.green) : AnyShapeStyle(Color.white.opacity(dark ? 0.22 : 0.7))))
+            .overlay(RoundedRectangle(cornerRadius: 9, style: .continuous).strokeBorder(.white.opacity(dark ? 0.4 : 0.9), lineWidth: 1))
+            .shadow(color: .black.opacity(0.35), radius: 5, y: 2)
+    }
+
+    private func row(_ icon: String, _ title: String, on: Bool) -> some View {
+        HStack(spacing: 10) {
+            Image(systemName: icon).font(.system(size: 13, weight: .semibold)).foregroundStyle(.white)
+                .frame(width: 26, height: 26).background(RoundedRectangle(cornerRadius: 7, style: .continuous).fill(Color.accentColor.gradient))
+            Text(title).font(.system(size: 13))
+            Spacer()
+            Capsule().fill(on ? Color.green : Color.gray.opacity(0.4)).frame(width: 38, height: 22)
+                .overlay(Circle().fill(.white).padding(2).offset(x: on ? 8 : -8).shadow(radius: 1))
+        }
+    }
+
+    var body: some View {
+        ZStack {
+            LinearGradient(colors: dark ? [Color(red: 0.10, green: 0.12, blue: 0.30), Color(red: 0.35, green: 0.12, blue: 0.40), Color(red: 0.05, green: 0.25, blue: 0.35)]
+                                         : [Color(red: 0.70, green: 0.82, blue: 1.0), Color(red: 1.0, green: 0.80, blue: 0.85), Color(red: 0.75, green: 0.95, blue: 0.90)],
+                           startPoint: .topLeading, endPoint: .bottomTrailing)
+            Circle().fill(Color.pink.opacity(0.35)).frame(width: 380).blur(radius: 70).offset(x: 260, y: -120)
+            Circle().fill(Color.cyan.opacity(0.30)).frame(width: 340).blur(radius: 70).offset(x: -300, y: 170)
+
+            // A window with glass badges and a glass typed-text pill.
+            ZStack(alignment: .topLeading) {
+                glass(18)
+                VStack(alignment: .leading, spacing: 18) {
+                    HStack(spacing: 14) {
+                        ForEach(["Back", "Forward", "Reload"], id: \.self) { Text($0).font(.system(size: 13)).padding(.horizontal, 14).padding(.vertical, 8).background(Capsule().fill(Color.white.opacity(dark ? 0.12 : 0.45))) }
+                    }.padding(.leading, 34)
+                    ForEach(Array(["Downloads", "Documents", "Desktop", "Applications"].enumerated()), id: \.offset) { i, name in
+                        HStack(spacing: 12) {
+                            keycap(["J", "K", "L", "G"][i], focused: i == 0)
+                            Text(name).font(.system(size: 14))
+                        }
+                        .padding(.horizontal, 10).padding(.vertical, 6)
+                        .background(RoundedRectangle(cornerRadius: 10, style: .continuous).fill(i == 0 ? Color.green.opacity(0.18) : .clear))
+                        .overlay(RoundedRectangle(cornerRadius: 10, style: .continuous).strokeBorder(i == 0 ? Color.green.opacity(0.9) : .clear, lineWidth: 2))
+                    }
+                    Spacer()
+                    HStack { Spacer()
+                        Text("downl").font(.system(size: 15, weight: .medium, design: .monospaced)).padding(.horizontal, 18).padding(.vertical, 9)
+                            .background(Capsule().fill(Color.white.opacity(dark ? 0.2 : 0.65))).overlay(Capsule().strokeBorder(.white.opacity(0.4)))
+                        Spacer() }
+                }.padding(22)
+            }
+            .frame(width: 500, height: 420).offset(x: -290, y: 0)
+
+            // The settings panel as grouped glass cards with icons.
+            VStack(alignment: .leading, spacing: 12) {
+                HStack(spacing: 10) {
+                    Image(nsImage: AppIcon.image(size: 36, template: false)).resizable().frame(width: 36, height: 36)
+                    VStack(alignment: .leading) { Text("HacKey").font(.headline); Text("Click and scroll with the keyboard").font(.caption).foregroundStyle(.secondary) }
+                }
+                HStack(spacing: 0) {
+                    ForEach(["System", "Light", "Dark"], id: \.self) { t in
+                        Text(t).font(.system(size: 12, weight: t == "System" ? .semibold : .regular)).frame(maxWidth: .infinity).padding(.vertical, 6)
+                            .background(t == "System" ? AnyShapeStyle(Color.white.opacity(dark ? 0.22 : 0.7)) : AnyShapeStyle(Color.clear), in: Capsule())
+                    }
+                }.padding(3).background(Capsule().fill(Color.white.opacity(dark ? 0.12 : 0.45)))
+                VStack(spacing: 12) {
+                    row("cursorarrow.click", "Search by name", on: true)
+                    row("return", "Press Return to click", on: true)
+                    row("repeat", "Continuous mode", on: false)
+                }.padding(14).background(glass(14))
+                VStack(spacing: 12) {
+                    row("capslock", "Caps Lock works as Option", on: false)
+                    row("textformat.size", "Label size: Medium", on: true)
+                }.padding(14).background(glass(14))
+                HStack(spacing: 8) { Circle().fill(.green).frame(width: 9, height: 9); Text("Accessibility allowed").font(.caption) }
+                    .padding(.horizontal, 12).padding(.vertical, 7).background(Capsule().fill(Color.white.opacity(dark ? 0.12 : 0.45)))
+            }
+            .padding(18).frame(width: 340).background(glass(26)).offset(x: 345, y: 0)
+        }
+    }
 }

@@ -51,6 +51,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate {
         popover.contentViewController = host
         popover.behavior = .transient
         popover.delegate = self
+        coordinator.onAppearanceChange = { [weak self] look in self?.popover.appearance = look }
+        popover.appearance = coordinator.currentAppearance
     }
 
     private func noteFrontApp() {
