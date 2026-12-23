@@ -7,6 +7,11 @@ on:
 permissions:
   contents: read
 
+# A newer push to a PR replaces the older run, so stale jobs don't hold up the queue.
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
 jobs:
   core-linux:
     runs-on: ubuntu-latest
