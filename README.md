@@ -110,6 +110,8 @@ The full feature and screen list is in [docs/FEATURES.md](docs/FEATURES.md).
 - A click HacKey sends is a real click. Check the highlight before pressing Return on destructive controls.
 - Secure input fields (passwords) are invisible to HacKey by design of macOS.
 
+**macOS 27.3 and later is different.** There the Accessibility list is only for apps with an Accessibility designation (screen readers and the like), so HacKey is not listed in it. HacKey is allowed through **System & App Protection Override** instead. That screen is broader than HacKey needs: it lists things such as hidden photos and browsing history, and it cannot be narrowed to one row. HacKey's code does not use any of that (it reads button names and positions, and has no network code), but macOS would permit it. Only allow it if you trust the code, which you can read here. On macOS 26 and earlier, the plain Accessibility list applies.
+
 **Granting and revoking.** First launch opens the prompt; or go to **System Settings → Privacy & Security → Accessibility** (on macOS 27.3 and later: **System & App Protection Override**), switch HacKey on. To revoke, switch it off or remove it with “−”; HacKey then shows “Accessibility off” in its panel and does nothing. Resetting from a terminal: `tccutil reset Accessibility com.hackey.app`.
 
 ## How it works
