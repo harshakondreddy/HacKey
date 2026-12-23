@@ -107,7 +107,7 @@ final class OverlayCanvasView: NSView {
 
         let attrs: [NSAttributedString.Key: Any] = [
             .font: NSFont.monospacedSystemFont(ofSize: labelFontSize, weight: .bold),
-            .foregroundColor: NSColor.black
+            .foregroundColor: isFocused ? NSColor.black : (isDark ? NSColor.black : NSColor.white)
         ]
 
         let size = text.size(withAttributes: attrs)
@@ -131,9 +131,9 @@ final class OverlayCanvasView: NSView {
         // light and dark app content without needing to track system appearance, and the
         // dark stroke keeps it visible even against near-white backgrounds.
         let background = NSBezierPath(roundedRect: rect, xRadius: 4, yRadius: 4)
-        (isFocused ? NSColor.systemGreen : Self.hintBadgeColor).setFill()
+        (isFocused ? NSColor.systemGreen : (isDark ? Self.lightBadge : Self.darkBadge)).setFill()
         background.fill()
-        NSColor.black.withAlphaComponent(0.55).setStroke()
+        (isDark ? NSColor.black : NSColor.white).withAlphaComponent(0.55).setStroke()
         background.lineWidth = 1.0
         background.stroke()
 
@@ -158,7 +158,11 @@ final class OverlayCanvasView: NSView {
 
     // Light gray, leaning toward white, with high contrast against both light and dark
     // backgrounds. The black outline (above) keeps it readable even on white content.
-    private static let hintBadgeColor = NSColor(calibratedWhite: 0.88, alpha: 0.97)
+    // Light system appearance: dark badges with white letters; dark appearance: light badges with black letters.
+    private static let lightBadge = NSColor(calibratedWhite: 0.88, alpha: 0.97)
+    private static let darkBadge = NSColor(calibratedWhite: 0.14, alpha: 0.97)
+
+    private var isDark: Bool { effectiveAppearance.bestMatch(from: [.darkAqua, .aqua]) == .darkAqua }
 
 
     /// Only what you have typed; the mode name and target count are not shown.

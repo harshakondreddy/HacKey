@@ -20,11 +20,11 @@ final class Hackey {
         }
         if let flag = CommandLine.arguments.firstIndex(of: "--write-panel-preview"), CommandLine.arguments.indices.contains(flag + 1) {
             let on = CommandLine.arguments.contains("--arrows-on")
-            MainActor.assumeIsolated { writePanelPreview(to: CommandLine.arguments[flag + 1], arrowsOn: on) }
+            MainActor.assumeIsolated { writePanelPreview(to: CommandLine.arguments[flag + 1], arrowsOn: on, dark: !CommandLine.arguments.contains("--light")) }
             return
         }
         if let flag = CommandLine.arguments.firstIndex(of: "--write-labels-preview"), CommandLine.arguments.indices.contains(flag + 1) {
-            MainActor.assumeIsolated { writeLabelsPreview(to: CommandLine.arguments[flag + 1]) }
+            MainActor.assumeIsolated { writeLabelsPreview(to: CommandLine.arguments[flag + 1], dark: !CommandLine.arguments.contains("--light")) }
             return
         }
         // Debug aid: print what a scan finds in the frontmost app, then exit.
@@ -83,11 +83,12 @@ private func hitCheck(_ target: HintTarget) -> String {
 
 /// Renders the menu-bar panel to a PNG, so its layout can be checked without a screenshot permission.
 @MainActor
-private func writePanelPreview(to path: String, arrowsOn: Bool) {
+private func writePanelPreview(to path: String, arrowsOn: Bool, dark: Bool) {
     let model = PanelModel(coordinator: HackeyCoordinator())
     model.refresh(frontApp: ("com.example", "Slack"))
     if arrowsOn { model.settings.arrowLayerEnabled = true }
     let host = NSHostingView(rootView: PanelView(model: model, quit: {}).background(Color(nsColor: .windowBackgroundColor)))
+    host.appearance = NSAppearance(named: dark ? .darkAqua : .aqua)
     host.frame = NSRect(origin: .zero, size: host.fittingSize)
     host.layoutSubtreeIfNeeded()
     guard let rep = host.bitmapImageRepForCachingDisplay(in: host.bounds) else { return }
@@ -98,7 +99,7 @@ private func writePanelPreview(to path: String, arrowsOn: Bool) {
 
 /// Draws HacKey's real label overlay over a mock window, for the README (no screen capture needed).
 @MainActor
-private func writeLabelsPreview(to path: String) {
+private func writeLabelsPreview(to path: String, dark: Bool) {
     let size = NSSize(width: 760, height: 420)
     let canvas = OverlayCanvasView(frame: NSRect(origin: .zero, size: size))
     let system = AXUIElementCreateSystemWide()
@@ -114,6 +115,7 @@ private func writeLabelsPreview(to path: String) {
     canvas.targets = items.enumerated().map { index, item in
         HintTarget(axElement: system, point: CGPoint(x: item.1.midX, y: item.1.midY), title: item.0, role: "AXButton", label: labels[index], elementFrame: item.1)
     }
+    canvas.appearance = NSAppearance(named: dark ? .darkAqua : .aqua)
     canvas.focusedID = canvas.targets[4].id
     canvas.mode = .click
     canvas.query = "downl"
@@ -125,13 +127,13 @@ private func writeLabelsPreview(to path: String) {
     NSGraphicsContext.saveGraphicsState()
     NSGraphicsContext.current = context
     context.cgContext.scaleBy(x: 2, y: 2)
-    NSColor(calibratedWhite: 0.16, alpha: 1).setFill()
+    NSColor(calibratedWhite: dark ? 0.16 : 0.97, alpha: 1).setFill()
     NSRect(origin: .zero, size: size).fill()
     // A mock window: every item is a plain rounded box with its name; the badges on top are HacKey's real ones.
     for item in items {
-        NSColor(calibratedWhite: 0.27, alpha: 1).setFill()
+        NSColor(calibratedWhite: dark ? 0.27 : 0.88, alpha: 1).setFill()
         NSBezierPath(roundedRect: NSRect(x: item.1.minX, y: size.height - item.1.maxY, width: item.1.width, height: item.1.height), xRadius: 6, yRadius: 6).fill()
-        let text = NSAttributedString(string: item.0, attributes: [.font: NSFont.systemFont(ofSize: 12), .foregroundColor: NSColor(calibratedWhite: 0.8, alpha: 1)])
+        let text = NSAttributedString(string: item.0, attributes: [.font: NSFont.systemFont(ofSize: 12), .foregroundColor: NSColor(calibratedWhite: dark ? 0.8 : 0.2, alpha: 1)])
         text.draw(at: NSPoint(x: item.1.minX + 30, y: size.height - item.1.midY - 7))
     }
     canvas.displayIgnoringOpacity(canvas.bounds, in: context)

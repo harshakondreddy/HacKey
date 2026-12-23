@@ -13,13 +13,18 @@ Click, scroll and move the cursor on a Mac without leaving the keyboard. HacKey 
 
 ## Screenshots
 
-The labels (HacKey's real overlay drawn over a sample window; `Downloads` is the highlighted match for the typed text `downl`), and the settings panel:
+HacKey follows the system appearance: light badges in Dark Mode, dark badges in Light Mode, and a panel that switches with the system.
 
-![HacKey labels over a window](docs/images/labels.png)
+| Dark Mode | Light Mode |
+|---|---|
+| ![Labels, dark](docs/images/labels-dark.png) | ![Labels, light](docs/images/labels-light.png) |
+| ![Panel, dark](docs/images/panel-dark.png) | ![Panel, light](docs/images/panel-light.png) |
 
-| Settings panel | Arrow-key layer on | App icon |
-|---|---|---|
-| ![Settings panel](docs/images/panel.png) | ![Arrow keys section](docs/images/panel-arrows.png) | ![Icon](docs/images/icons.png) |
+`Downloads` is the highlighted match for the typed text `downl`. The arrow-key section and the app icon:
+
+| Arrow keys on | App icon |
+|---|---|
+| ![Arrow keys section](docs/images/panel-arrows.png) | ![Icon](docs/images/icons.png) |
 
 These images are rendered by HacKey itself (`Hackey --write-panel-preview`, `--write-labels-preview`), not screen captures, because HacKey never asks for the Screen Recording permission.
 
