@@ -83,6 +83,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
 
         menu.addItem(shortcutMenu("Click shortcut", current: settings.clickPrimary, slot: .click, fallback: Self.defaults.clickPrimary))
         menu.addItem(shortcutMenu("Scroll shortcut", current: settings.scroll, slot: .scroll, fallback: Self.defaults.scroll))
+        menu.addItem(arrowLayerMenu(settings))
         menu.addItem(scrollKeysMenu(current: settings.scrollKeys))
         menu.addItem(speedMenu(current: settings.scrollSpeed))
         menu.addItem(ActionItem("Open at login", checked: SMAppService.mainApp.status == .enabled) {
@@ -128,6 +129,27 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         })
         submenu.addItem(.separator())
         submenu.addItem(ActionItem("Any of ⇧ ⌥ ⌃ ⌘ works; ⇧ or ⌥ with a letter stops typing it", enabled: false))
+        item.submenu = submenu
+        return item
+    }
+
+    /// Hold a modifier + letters to press arrow keys while typing, without leaving the home row.
+    private func arrowLayerMenu(_ settings: Settings) -> NSMenuItem {
+        let item = NSMenuItem(title: "Arrow keys while typing    \(settings.arrowLayerEnabled ? "On" : "Off")", action: nil, keyEquivalent: "")
+        let submenu = NSMenu()
+        submenu.addItem(ActionItem("Turn on", checked: settings.arrowLayerEnabled) { [self] in change { $0.arrowLayerEnabled.toggle() } })
+        submenu.addItem(.separator())
+        submenu.addItem(ActionItem("Hold this key:", enabled: false))
+        for hold in ArrowHold.allCases {
+            submenu.addItem(ActionItem(hold.title, checked: hold == settings.arrowHold) { [self] in change { $0.arrowHold = hold } })
+        }
+        submenu.addItem(.separator())
+        submenu.addItem(ActionItem("…and press:", enabled: false))
+        for keys in ScrollKeys.allCases {
+            submenu.addItem(ActionItem(keys.title, checked: keys == settings.arrowKeys) { [self] in change { $0.arrowKeys = keys } })
+        }
+        submenu.addItem(.separator())
+        submenu.addItem(ActionItem("⇧ selects. Command as the hold key takes over ⌘I/J/K/L in apps", enabled: false))
         item.submenu = submenu
         return item
     }

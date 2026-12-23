@@ -22,6 +22,21 @@ public enum ScrollKeys: String, CaseIterable, Sendable {
     }
 }
 
+/// Modifier that, held with the arrow-layer letters, sends arrow keys.
+public enum ArrowHold: String, CaseIterable, Sendable {
+    case option, command, control
+
+    public var modifier: Modifiers {
+        switch self {
+        case .option: return .option
+        case .command: return .command
+        case .control: return .control
+        }
+    }
+
+    public var title: String { rawValue.capitalized }
+}
+
 public struct Settings: Equatable, Sendable {
     public var clickPrimary = KeyCombo(keyCode: KeyCode.k, modifiers: [.command, .shift])
     public var clickSecondary = KeyCombo(keyCode: KeyCode.k, modifiers: [.command, .option])
@@ -32,6 +47,10 @@ public struct Settings: Equatable, Sendable {
     public var continuousMode = false
     public var scrollSpeed: Int32 = 42
     public var scrollKeys = ScrollKeys.vim
+    /// Always-on arrow layer: hold `arrowHold` + the `arrowKeys` letters to send arrow keys while typing.
+    public var arrowLayerEnabled = false
+    public var arrowHold = ArrowHold.option
+    public var arrowKeys = ScrollKeys.ijkl
     public var maxTargets = 160
     public var ignoredBundleIDs: Set<String> = []
 
@@ -48,7 +67,7 @@ extension Settings: Codable {
         case clickPrimary = "clickActivationPrimary"
         case clickSecondary = "clickActivationSecondary"
         case scroll = "scrollActivation"
-        case labelsOnlyMode, continuousMode, scrollSpeed, scrollKeys, maxTargets, ignoredBundleIDs
+        case labelsOnlyMode, continuousMode, scrollSpeed, scrollKeys, arrowLayerEnabled, arrowHold, arrowKeys, maxTargets, ignoredBundleIDs
     }
 
     public init(from decoder: Decoder) throws {
@@ -69,6 +88,9 @@ extension Settings: Codable {
         labelsOnlyMode = read(Bool.self, .labelsOnlyMode) ?? labelsOnlyMode
         continuousMode = read(Bool.self, .continuousMode) ?? continuousMode
         scrollKeys = read(String.self, .scrollKeys).flatMap(ScrollKeys.init(rawValue:)) ?? scrollKeys
+        arrowLayerEnabled = read(Bool.self, .arrowLayerEnabled) ?? arrowLayerEnabled
+        arrowHold = read(String.self, .arrowHold).flatMap(ArrowHold.init(rawValue:)) ?? arrowHold
+        arrowKeys = read(String.self, .arrowKeys).flatMap(ScrollKeys.init(rawValue:)) ?? arrowKeys
         if let speed = read(Int.self, .scrollSpeed) {
             scrollSpeed = Int32(clamping: speed).clamped(to: Self.scrollSpeedRange)
         }
@@ -87,6 +109,9 @@ extension Settings: Codable {
         try values.encode(continuousMode, forKey: .continuousMode)
         try values.encode(scrollSpeed, forKey: .scrollSpeed)
         try values.encode(scrollKeys.rawValue, forKey: .scrollKeys)
+        try values.encode(arrowLayerEnabled, forKey: .arrowLayerEnabled)
+        try values.encode(arrowHold.rawValue, forKey: .arrowHold)
+        try values.encode(arrowKeys.rawValue, forKey: .arrowKeys)
         try values.encode(maxTargets, forKey: .maxTargets)
         try values.encode(ignoredBundleIDs.sorted(), forKey: .ignoredBundleIDs)
     }
@@ -119,6 +144,16 @@ private struct StoredCombo: Codable {
 extension Comparable {
     func clamped(to range: ClosedRange<Self>) -> Self {
         min(max(self, range.lowerBound), range.upperBound)
+    }
+}
+
+extension Settings {
+    /// The arrow key (virtual key code) and the modifiers to keep when `press` belongs to the arrow layer.
+    /// The hold modifier is consumed, so ⇧ still selects and ⌘ (with Option held) still jumps.
+    public func arrowLayerOutput(for press: KeyPress) -> (keyCode: UInt16, modifiers: Modifiers)? {
+        guard arrowLayerEnabled, press.modifiers.contains(arrowHold.modifier),
+              let direction = arrowKeys.letters.firstIndex(of: press.key) else { return nil }
+        return ([126, 123, 125, 124][direction], press.modifiers.subtracting(arrowHold.modifier))
     }
 }
 

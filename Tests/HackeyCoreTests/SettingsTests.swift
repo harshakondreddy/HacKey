@@ -61,3 +61,17 @@ func numbersAreClamped(input: Int, targets: Int, speed: Int) throws {
     #expect(Settings().clickPrimary.display == "⇧⌘K")
     #expect(KeyCombo(keyCode: 49, modifiers: [.control, .option]).display == "⌃⌥Space")
 }
+
+@Test func arrowLayerMapsHoldPlusLettersToArrows() {
+    var settings = Settings()
+    #expect(settings.arrowLayerOutput(for: KeyPress(key: "j", keyCode: 38, modifiers: .option)) == nil) // off by default
+    settings.arrowLayerEnabled = true
+    let left = settings.arrowLayerOutput(for: KeyPress(key: "j", keyCode: 38, modifiers: .option))
+    #expect(left?.keyCode == 123 && left?.modifiers == [])
+    let select = settings.arrowLayerOutput(for: KeyPress(key: "i", keyCode: 34, modifiers: [.option, .shift]))
+    #expect(select?.keyCode == 126 && select?.modifiers == .shift)
+    #expect(settings.arrowLayerOutput(for: KeyPress(key: "j", keyCode: 38, modifiers: [])) == nil)
+    settings.arrowHold = .command
+    #expect(settings.arrowLayerOutput(for: KeyPress(key: "l", keyCode: 37, modifiers: .command))?.keyCode == 124)
+    #expect(settings.arrowLayerOutput(for: KeyPress(key: "l", keyCode: 37, modifiers: .option)) == nil)
+}

@@ -162,6 +162,12 @@ final class HackeyCoordinator {
             print("[Hackey] key '\(press.key)' code \(press.keyCode) -> consumed \(response.consumed), \(response.effects), mode \(session.mode), query '\(session.query)', visible \(session.visible.count)")
         }
         apply(response.effects)
+        // Arrow layer: only while typing normally, and not in apps the user told HacKey to ignore.
+        if !response.consumed, session.mode == .idle, let out = settings.arrowLayerOutput(for: original),
+           !ignored.contains(NSWorkspace.shared.frontmostApplication?.bundleIdentifier ?? "") {
+            performer.pressKey(out.keyCode, modifiers: out.modifiers)
+            return true
+        }
         return response.consumed
     }
 

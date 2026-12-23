@@ -76,6 +76,10 @@ Activate Click mode over an application window. HacKey displays short labels ove
 - **Edit search:** `Delete` or `Backspace` removes the last character.
 - **Exit:** `Escape` leaves Click mode without clicking. Other `Cmd` or `Control` shortcuts, a mouse click, or switching apps also exit, and the shortcut reaches the app.
 
+## Arrow keys while typing
+
+Menu → **Arrow keys while typing** (off by default). Hold a key (Option, Command or Control) and press `I J K L` (or `H J K L` / `W A S D`) to send up, left, down, right in any app, so your hands stay on the home row. The hold key is used up, so `Shift` still selects and, with Option held, `Command` jumps to the line start/end. It is skipped in apps on the ignore list and while Click/Scroll mode is active. With Option as the hold key, ⌥I/J/K/L no longer type their special characters; with Command, ⌘I/J/K/L app shortcuts are taken over.
+
 ## Scroll Mode
 
 Activate Scroll mode to find scrollable areas in the frontmost window.

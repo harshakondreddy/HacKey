@@ -1,3 +1,4 @@
+import HackeyCore
 import AppKit
 import CoreGraphics
 import Foundation
@@ -47,6 +48,20 @@ final class InteractionPerformer {
     func commandClick(at point: CGPoint) {
         moveMouse(to: point)
         mouseClick(at: point, button: .left, flags: .maskCommand)
+    }
+
+    func pressKey(_ keyCode: UInt16, modifiers: Modifiers) {
+        var flags: CGEventFlags = [.maskSecondaryFn] // real arrow keys carry it
+        if modifiers.contains(.command) { flags.insert(.maskCommand) }
+        if modifiers.contains(.shift) { flags.insert(.maskShift) }
+        if modifiers.contains(.option) { flags.insert(.maskAlternate) }
+        if modifiers.contains(.control) { flags.insert(.maskControl) }
+        for down in [true, false] {
+            guard let event = CGEvent(keyboardEventSource: nil, virtualKey: keyCode, keyDown: down) else { continue }
+            event.flags = flags
+            event.setIntegerValueField(.eventSourceUserData, value: Self.marker)
+            event.post(tap: .cghidEventTap)
+        }
     }
 
     func scroll(deltaX: Int32, deltaY: Int32) {
