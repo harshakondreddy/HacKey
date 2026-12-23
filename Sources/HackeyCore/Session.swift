@@ -215,16 +215,16 @@ public struct Session: Sendable {
 
         let speed = settings.scrollSpeed
         let delta: (Int32, Int32)
-        let key = [123: "h", 124: "l", 125: "j", 126: "k"][Int(press.keyCode)] ?? press.key
-        switch key {
-        case "h": delta = (speed, 0)
-        case "j": delta = (0, -speed)
-        case "k": delta = (0, speed)
-        case "l": delta = (-speed, 0)
-        case "d": delta = (0, -speed * 10) // half page
-        case "u": delta = (0, speed * 10)
-        case "g": delta = (0, press.modifiers.contains(.shift) ? -speed * 1000 : speed * 1000) // g top, ⇧G bottom
-        default: return Response(consumed: true)
+        // Arrow keys always work; ⇧ with a direction moves ten times as far (about half a page).
+        let arrows: [UInt16: Int] = [126: 0, 123: 1, 125: 2, 124: 3]
+        let direction = arrows[press.keyCode] ?? settings.scrollKeys.letters.firstIndex(of: press.key)
+        guard let direction else { return Response(consumed: true) }
+        let step = press.modifiers.contains(.shift) ? speed * 10 : speed
+        switch direction {
+        case 0: delta = (0, step)
+        case 1: delta = (step, 0)
+        case 2: delta = (0, -step)
+        default: delta = (-step, 0)
         }
         return Response(consumed: true, effects: [.scroll(dx: delta.0, dy: delta.1)])
     }

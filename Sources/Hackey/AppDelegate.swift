@@ -83,6 +83,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
 
         menu.addItem(shortcutMenu("Click shortcut", current: settings.clickPrimary, slot: .click, fallback: Self.defaults.clickPrimary))
         menu.addItem(shortcutMenu("Scroll shortcut", current: settings.scroll, slot: .scroll, fallback: Self.defaults.scroll))
+        menu.addItem(scrollKeysMenu(current: settings.scrollKeys))
         menu.addItem(speedMenu(current: settings.scrollSpeed))
         menu.addItem(ActionItem("Open at login", checked: SMAppService.mainApp.status == .enabled) {
             // Only works from the packaged app; a bare executable throws.
@@ -127,6 +128,17 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         })
         submenu.addItem(.separator())
         submenu.addItem(ActionItem("Any of ⇧ ⌥ ⌃ ⌘ works; ⇧ or ⌥ with a letter stops typing it", enabled: false))
+        item.submenu = submenu
+        return item
+    }
+
+    private func scrollKeysMenu(current: ScrollKeys) -> NSMenuItem {
+        let item = NSMenuItem(title: "Scroll keys    \(current.letters.map { $0.uppercased() }.joined(separator: " "))", action: nil, keyEquivalent: "")
+        let submenu = NSMenu()
+        for keys in ScrollKeys.allCases {
+            submenu.addItem(ActionItem(keys.title, checked: keys == current) { [self] in change { $0.scrollKeys = keys } })
+        }
+        submenu.addItem(ActionItem("Arrow keys always work; add ⇧ to move faster", enabled: false))
         item.submenu = submenu
         return item
     }

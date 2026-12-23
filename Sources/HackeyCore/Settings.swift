@@ -1,5 +1,27 @@
 import Foundation
 
+/// Letter keys that scroll in Scroll mode (the arrow keys always work too).
+public enum ScrollKeys: String, CaseIterable, Sendable {
+    case vim, ijkl, wasd
+
+    /// up, left, down, right
+    public var letters: [String] {
+        switch self {
+        case .vim: return ["k", "h", "j", "l"]
+        case .ijkl: return ["i", "j", "k", "l"]
+        case .wasd: return ["w", "a", "s", "d"]
+        }
+    }
+
+    public var title: String {
+        switch self {
+        case .vim: return "H J K L (Vim)"
+        case .ijkl: return "I J K L (arrow layout)"
+        case .wasd: return "W A S D"
+        }
+    }
+}
+
 public struct Settings: Equatable, Sendable {
     public var clickPrimary = KeyCombo(keyCode: KeyCode.k, modifiers: [.command, .shift])
     public var clickSecondary = KeyCombo(keyCode: KeyCode.k, modifiers: [.command, .option])
@@ -9,6 +31,7 @@ public struct Settings: Equatable, Sendable {
     /// True: stay in Click mode after a click and re-scan, until Esc.
     public var continuousMode = false
     public var scrollSpeed: Int32 = 42
+    public var scrollKeys = ScrollKeys.vim
     public var maxTargets = 160
     public var ignoredBundleIDs: Set<String> = []
 
@@ -25,7 +48,7 @@ extension Settings: Codable {
         case clickPrimary = "clickActivationPrimary"
         case clickSecondary = "clickActivationSecondary"
         case scroll = "scrollActivation"
-        case labelsOnlyMode, continuousMode, scrollSpeed, maxTargets, ignoredBundleIDs
+        case labelsOnlyMode, continuousMode, scrollSpeed, scrollKeys, maxTargets, ignoredBundleIDs
     }
 
     public init(from decoder: Decoder) throws {
@@ -45,6 +68,7 @@ extension Settings: Codable {
         scroll = combo(.scroll, scroll)
         labelsOnlyMode = read(Bool.self, .labelsOnlyMode) ?? labelsOnlyMode
         continuousMode = read(Bool.self, .continuousMode) ?? continuousMode
+        scrollKeys = read(String.self, .scrollKeys).flatMap(ScrollKeys.init(rawValue:)) ?? scrollKeys
         if let speed = read(Int.self, .scrollSpeed) {
             scrollSpeed = Int32(clamping: speed).clamped(to: Self.scrollSpeedRange)
         }
@@ -62,6 +86,7 @@ extension Settings: Codable {
         try values.encode(labelsOnlyMode, forKey: .labelsOnlyMode)
         try values.encode(continuousMode, forKey: .continuousMode)
         try values.encode(scrollSpeed, forKey: .scrollSpeed)
+        try values.encode(scrollKeys.rawValue, forKey: .scrollKeys)
         try values.encode(maxTargets, forKey: .maxTargets)
         try values.encode(ignoredBundleIDs.sorted(), forKey: .ignoredBundleIDs)
     }

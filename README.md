@@ -12,7 +12,7 @@ HacKey is a local-first macOS keyboard navigation tool inspired by Vimium and Ho
 
 ## Install as an app
 
-Run `scripts/build-app.sh`, then drag `build/HacKey.app` to Applications. It lives in the menu bar (keyboard icon) and asks only for **Accessibility**. Everything is set from the icon's menu (there is no separate Settings window): record your own click/scroll shortcuts (Shift, Option, Control, Command or a function key; a bare letter is refused) or pick the default, turn name search on or off, keep Click mode active after each click, set scroll speed, open at login, ignore the frontmost app, and restore defaults. The **Permissions** submenu shows whether Accessibility (the only permission needed) is granted, and flags Screen Recording / Input Monitoring as not needed. `scripts/build-app.sh` signs with a certificate named "HacKey Local Signing" if you have one (so the Accessibility grant survives rebuilds), otherwise ad-hoc. Ad-hoc signed builds lose the Accessibility grant on rebuild; set `HACKEY_SIGN_IDENTITY` to a code-signing certificate to keep it.
+Run `scripts/build-app.sh`, then drag `build/HacKey.app` to Applications. It lives in the menu bar (keyboard icon) and asks only for **Accessibility**. Everything is set from the icon's menu (there is no separate Settings window): record your own click/scroll shortcuts (Shift, Option, Control, Command or a function key; a bare letter is refused) or pick the default, turn name search on or off, keep Click mode active after each click, pick the scroll keys, set scroll speed, open at login, ignore the frontmost app, and restore defaults. The **Permissions** submenu shows whether Accessibility (the only permission needed) is granted, and flags Screen Recording / Input Monitoring as not needed. `scripts/build-app.sh` signs with a certificate named "HacKey Local Signing" if you have one (so the Accessibility grant survives rebuilds), otherwise ad-hoc. Ad-hoc signed builds lose the Accessibility grant on rebuild; set `HACKEY_SIGN_IDENTITY` to a code-signing certificate to keep it.
 
 ## Build and Run
 
@@ -80,7 +80,7 @@ Activate Click mode over an application window. HacKey displays short labels ove
 
 Activate Scroll mode to find scrollable areas in the frontmost window.
 
-- `H`, `J`, `K`, `L`: Scroll left, down, up, or right in the focused area.
+- Arrow keys, plus the letters you pick under **Scroll keys** in the menu (`H J K L`, `I J K L` laid out like arrows, or `W A S D`): scroll the focused area. Add `Shift` to move ten times as far.
 - `0`–`9`: Select a numbered scrollable area.
 - `Tab` / `Ctrl+Y`: Cycle forward or backward through scrollable areas.
 - `Escape`: Exit Scroll mode.

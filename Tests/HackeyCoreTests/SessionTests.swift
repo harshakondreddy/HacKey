@@ -214,12 +214,19 @@ func scrollDirections(key: String, delta: (Int, Int)) {
     #expect(session.focusedIndex == 1)
 }
 
-@Test func scrollPagingArrowsAndEnds() {
+@Test func scrollKeyPresetsAndShiftSpeed() {
     var session = scrolling()
     let speed = session.settings.scrollSpeed
     #expect(session.handle(KeyPress(key: "", keyCode: 125)).effects == [.scroll(dx: 0, dy: -speed)])
-    #expect(session.handle(type("d")).effects == [.scroll(dx: 0, dy: -speed * 10)])
-    #expect(session.handle(type("u")).effects == [.scroll(dx: 0, dy: speed * 10)])
-    #expect(session.handle(type("g")).effects == [.scroll(dx: 0, dy: speed * 1000)])
-    #expect(session.handle(KeyPress(key: "g", keyCode: 5, modifiers: .shift)).effects == [.scroll(dx: 0, dy: -speed * 1000)])
+    #expect(session.handle(KeyPress(key: "", keyCode: 125, modifiers: .shift)).effects == [.scroll(dx: 0, dy: -speed * 10)])
+    #expect(session.handle(type("i")).effects == [])
+    var settings = Settings()
+    settings.scrollKeys = .ijkl
+    var ijkl = Session(settings: settings)
+    _ = ijkl.handle(scrollKey)
+    _ = ijkl.load([Item(title: "a", role: "AXScrollArea", label: "0")])
+    #expect(ijkl.handle(type("i")).effects == [.scroll(dx: 0, dy: speed)])
+    #expect(ijkl.handle(type("j")).effects == [.scroll(dx: speed, dy: 0)])
+    #expect(ijkl.handle(type("k")).effects == [.scroll(dx: 0, dy: -speed)])
+    #expect(ijkl.handle(type("l")).effects == [.scroll(dx: -speed, dy: 0)])
 }
