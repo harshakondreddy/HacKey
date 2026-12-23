@@ -47,3 +47,4 @@ Found by reading the code. "Verified by" is the test that covers the fix; "revie
 | 41 | Medium | Every scan asked ~70 processes for menu-bar icons | Cache processes with none; warm the cache at launch | scan timing in app log |
 | 42 | Medium | In continuous mode our own synthetic click ended the mode (the mouse-down hook treated it as the user's) | Stamp our events and ignore them | review; continuous run in Chrome |
 | 43 | Medium | Settings window rendered as an empty title bar | Removed it; all settings live in the menu-bar menu, with a Permissions check and recordable Shift/Option/Fn shortcuts | user report |
+| 44 | Medium | Scroll mode: huge off-screen list rects put the pointer outside the pane; duplicate web/scroll areas; no area at all in some apps | Clip to the visible pane, drop echoes, biggest pane first, fall back to the window; added arrows, d/u, g/⇧G | `--dump-scroll` on Finder/Chrome |

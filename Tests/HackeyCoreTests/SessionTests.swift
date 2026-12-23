@@ -213,3 +213,13 @@ func scrollDirections(key: String, delta: (Int, Int)) {
     // The element labelled "du" is first even though another title matches "du" as a name.
     #expect(session.focusedIndex == 1)
 }
+
+@Test func scrollPagingArrowsAndEnds() {
+    var session = scrolling()
+    let speed = session.settings.scrollSpeed
+    #expect(session.handle(KeyPress(key: "", keyCode: 125)).effects == [.scroll(dx: 0, dy: -speed)])
+    #expect(session.handle(type("d")).effects == [.scroll(dx: 0, dy: -speed * 10)])
+    #expect(session.handle(type("u")).effects == [.scroll(dx: 0, dy: speed * 10)])
+    #expect(session.handle(type("g")).effects == [.scroll(dx: 0, dy: speed * 1000)])
+    #expect(session.handle(KeyPress(key: "g", keyCode: 5, modifiers: .shift)).effects == [.scroll(dx: 0, dy: -speed * 1000)])
+}

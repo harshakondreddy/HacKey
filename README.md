@@ -67,7 +67,7 @@ Activate Click mode over an application window. HacKey displays short labels ove
 - **Search:** Type letters, numbers, spaces, or `_ - . /` to search visible target text. Matching is case-insensitive and fuzzy, ranked by exact match, prefix, word start, substring, initials, then close letters. Press `Return` to click the focused result; a `Return` pressed before the scan finishes is remembered.
 - **Badge letters:** typing a badge's letters (for a `dt` badge, type `d`, `t`) selects that element first; press `Return` to click it. Holding `Option` while typing clicks as soon as the label is complete.
 - **Fuzzy names:** `dwnl` finds `Downloads`, `ss` finds `System Settings`. Turn **Search by name** off in Settings for keystroke-only use: only badge letters are read and a complete label clicks at once.
-- **Stay active:** with **Stay active after a click** on, Click mode re-scans after each click and continues until `Escape`.
+- **Continuous mode:** with **Continuous mode** on, Click mode re-scans after each click and continues until `Escape`.
 - **Whole screen:** besides the frontmost window, the app's menu bar, every app's menu-bar icons and (if not auto-hidden) the Dock get badges.
 - **Cycle targets:** Use `Tab` to move forward or `Ctrl+Y` to move backward.
 - **Left-click:** `Return`.

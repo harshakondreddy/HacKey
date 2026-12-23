@@ -31,5 +31,5 @@ Drive the menu-bar menu through Accessibility (`axtool menudump`, then press ite
 |---|---|---|
 | Record a shortcut | Press a shortcut button, send the new combo | Button shows it; `settings.json` has it; the old combo no longer activates, the new one does |
 | Search by name off | Toggle; trigger; type a name, then a badge's letters | Names ignored; a complete label clicks at once |
-| Stay active | Toggle; trigger; type a label; type another label | Mode stays on and re-scans after each click; `Escape` leaves it |
+| Continuous mode | Toggle; trigger; type a label; type another label | Mode stays on and re-scans after each click; `Escape` leaves it |
 | Finder views | `Cmd+1/2/3/4` then `--dump-targets` | One label per item in icon, list and column view; no `AXRow`/`AXGroup` where an `AXOpenableName` exists |

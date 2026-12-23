@@ -353,9 +353,26 @@ final class AXElementScanner: @unchecked Sendable {
         var areas: [(AXUIElement, CGPoint, String, String, CGRect?)] = []
 
         for window in windows {
-            scanScrollable(window, depth: 0, maxDepth: 12, out: &areas, hardLimit: 30)
+            scanScrollable(window, depth: 0, maxDepth: 12, out: &areas, hardLimit: 30, clip: readNode(window)?.rect)
         }
 
+        // A web view reports the same rect as its scroll area; keep one. Biggest first so 0 is the main content.
+        areas.sort { ($0.4.map { $0.width * $0.height } ?? 0) > ($1.4.map { $0.width * $0.height } ?? 0) }
+        var kept: [(AXUIElement, CGPoint, String, String, CGRect?)] = []
+        for a in areas {
+            // Same pane reported twice (scroll area + its list/web view): drop the smaller echo.
+            let echo = a.4.map { r in kept.contains { k in
+                guard let kr = k.4 else { return false }
+                let i = r.intersection(kr)
+                return !i.isNull && i.width * i.height >= 0.85 * r.width * r.height && r.width * r.height >= 0.6 * kr.width * kr.height
+            } } ?? false
+            if !echo { kept.append(a) }
+        }
+        areas = kept
+        // Apps with no scroll area in their tree (some Electron/terminal windows): scroll the window itself.
+        if areas.isEmpty, let window = windows.first, let rect = readNode(window)?.rect, rect.width > 10, rect.height > 10 {
+            areas.append((window, CGPoint(x: rect.midX, y: rect.midY), "AXWindow", "AXWindow", rect))
+        }
         // Only ten areas are addressable with a single digit key.
         let deduped = Array(dedupe(areas).prefix(10))
         let labels = Labels.digits(count: deduped.count)
@@ -478,16 +495,23 @@ final class AXElementScanner: @unchecked Sendable {
         depth: Int,
         maxDepth: Int,
         out: inout [(AXUIElement, CGPoint, String, String, CGRect?)],
-        hardLimit: Int
+        hardLimit: Int,
+        clip: CGRect?
     ) {
         if out.count >= hardLimit || depth > maxDepth { return }
         guard let node = readNode(element) else { return }
         let role = node.role ?? ""
-        if isScrollable(role: role), let rect = node.rect, rect.width > 4, rect.height > 4 {
-            out.append((element, CGPoint(x: rect.midX, y: rect.midY), role, role, rect.width > 10 && rect.height > 10 ? rect : nil))
+        var childClip = clip
+        if isScrollable(role: role), let full = node.rect {
+            // A list taller than its scroll area reports its whole content; only the visible part can be scrolled with the pointer.
+            let rect = clip.map { full.intersection($0) } ?? full
+            if !rect.isNull, rect.width > 4, rect.height > 4 {
+                out.append((element, CGPoint(x: rect.midX, y: rect.midY), role, role, rect.width > 10 && rect.height > 10 ? rect : nil))
+                childClip = rect
+            }
         }
         for child in node.children {
-            scanScrollable(child, depth: depth + 1, maxDepth: maxDepth, out: &out, hardLimit: hardLimit)
+            scanScrollable(child, depth: depth + 1, maxDepth: maxDepth, out: &out, hardLimit: hardLimit, clip: childClip)
             if out.count >= hardLimit { return }
         }
     }

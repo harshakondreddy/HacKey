@@ -215,11 +215,15 @@ public struct Session: Sendable {
 
         let speed = settings.scrollSpeed
         let delta: (Int32, Int32)
-        switch press.key {
+        let key = [123: "h", 124: "l", 125: "j", 126: "k"][Int(press.keyCode)] ?? press.key
+        switch key {
         case "h": delta = (speed, 0)
         case "j": delta = (0, -speed)
         case "k": delta = (0, speed)
         case "l": delta = (-speed, 0)
+        case "d": delta = (0, -speed * 10) // half page
+        case "u": delta = (0, speed * 10)
+        case "g": delta = (0, press.modifiers.contains(.shift) ? -speed * 1000 : speed * 1000) // g top, ⇧G bottom
         default: return Response(consumed: true)
         }
         return Response(consumed: true, effects: [.scroll(dx: delta.0, dy: delta.1)])

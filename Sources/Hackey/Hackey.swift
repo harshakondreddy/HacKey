@@ -32,6 +32,17 @@ final class Hackey {
             print("\(targets.count) targets, \(scanner.nodesRead) nodes, \(ms)ms")
             return
         }
+        if CommandLine.arguments.contains("--dump-scroll") {
+            AXUIElementSetMessagingTimeout(AXUIElementCreateSystemWide(), 0.25)
+            print("front app: \(NSWorkspace.shared.frontmostApplication?.localizedName ?? "?")")
+            let scanner = AXElementScanner()
+            scanner.refreshScreens()
+            for t in scanner.scanScrollAreas() {
+                let f = t.elementFrame.map { "\(Int($0.minX)),\(Int($0.minY)) \(Int($0.width))x\(Int($0.height))" } ?? "-"
+                print("\(t.label)\t\(t.role)\t[\(f)]")
+            }
+            return
+        }
         let delegate = AppDelegate()
         app.setActivationPolicy(.accessory)
         app.delegate = delegate

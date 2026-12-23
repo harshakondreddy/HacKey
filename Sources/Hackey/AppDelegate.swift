@@ -76,7 +76,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         menu.addItem(ActionItem("Search by name", checked: !settings.labelsOnlyMode) { [self] in
             change { $0.labelsOnlyMode.toggle() }
         })
-        menu.addItem(ActionItem("Stay active after a click (Esc to leave)", checked: settings.continuousMode) { [self] in
+        menu.addItem(ActionItem("Continuous mode (stay active until Esc)", checked: settings.continuousMode) { [self] in
             change { $0.continuousMode.toggle() }
         })
         menu.addItem(.separator())
