@@ -1,3 +1,6 @@
+## What's new in 0.3.3
+- **Typing after a click:** in continuous mode, clicking a text field (search bar, address bar, text box) now leaves click mode so you can type straight away.
+
 ## What's new in 0.3.2
 - **New look:** grouped glass-style cards with icons in the settings panel, soft keycap label badges, a green ring around the highlighted item, and the typed text in a pill at the bottom.
 - **Appearance:** System / Light / Dark switch at the top of the panel; badges and panel follow it.

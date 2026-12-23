@@ -318,7 +318,8 @@ final class HackeyCoordinator {
         print("[Hackey] click \(kind) label '\(target.label)' \(target.role) '\(target.title.prefix(40))' at \(Int(target.point.x)),\(Int(target.point.y))")
         // The label belongs to this exact element, so use its own action when it has one.
         switch kind {
-        case .left where scanner.perform(kAXPressAction as String, on: target.axElement): return
+        // A text field needs a real click so it takes the keyboard focus; the press action may not.
+        case .left where !Item.textInputRoles.contains(target.role) && scanner.perform(kAXPressAction as String, on: target.axElement): return
         case .double where scanner.perform("AXOpen", on: target.axElement): return
         default: break
         }

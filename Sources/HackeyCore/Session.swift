@@ -10,6 +10,9 @@ public struct Item: Sendable, Equatable {
     /// Role given to a name field that supports AXOpen (a Finder file name): it needs a double-click.
     public static let openableName = "AXOpenableName"
 
+    /// Roles you type into. Clicking one ends Click mode so the next keys go to the field.
+    public static let textInputRoles: Set<String> = ["AXTextField", "AXTextArea", "AXComboBox", "AXSearchField"]
+
     public let title: String
     public let role: String
     public let label: String
@@ -264,7 +267,8 @@ public struct Session: Sendable {
             kind = .left
         }
         // Click before hiding: the click effect needs the current targets.
-        if settings.continuousMode, mode == .click {
+        // Continuous mode keeps going after a click, except into a text field: there you want to type.
+        if settings.continuousMode, mode == .click, !Item.textInputRoles.contains(items[index].role) {
             let current = mode
             let hidden = deactivate()
             mode = current

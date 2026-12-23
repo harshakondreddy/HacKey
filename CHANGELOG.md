@@ -2,6 +2,9 @@
 
 All notable changes. Versions follow `VERSION`; each has a matching GitHub release.
 
+## 0.3.3
+- Continuous mode: clicking a text field (search bar, address bar, text box) now leaves click mode so you can type straight away.
+
 ## 0.3.2
 - Glass-style settings panel (cards with icons), soft keycap label badges, a green ring around the highlighted element, typed text in a pill at the bottom.
 - Appearance switch: System, Light or Dark.

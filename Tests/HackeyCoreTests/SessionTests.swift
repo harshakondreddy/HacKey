@@ -294,3 +294,16 @@ private func autoSession(titles: [String]) -> Session {
     _ = session.handle(KeyPress(key: "", keyCode: KeyCode.tab))
     #expect(session.handle(KeyPress(key: "", keyCode: KeyCode.returnKey)).effects.first == .click(index: 1, kind: .left))
 }
+
+
+@Test func continuousModeLeavesAfterClickingATextField() {
+    var session = Session()
+    session.settings.continuousMode = true
+    _ = session.activate(.click, canActivate: true)
+    _ = session.load([Item(title: "Address and search bar", role: "AXTextField", label: "a"), Item(title: "Reload", role: "AXButton", label: "s")])
+    for key in "address" { _ = session.handle(type(String(key))) }
+    let response = session.handle(enter)
+    // The click lands in the field, then HacKey steps aside (no rescan), so typing reaches the field.
+    #expect(response.effects == [.click(index: 0, kind: .left), .hide])
+    #expect(session.mode == .idle)
+}
