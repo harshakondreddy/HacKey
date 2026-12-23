@@ -12,7 +12,7 @@ HacKey is a local-first macOS keyboard navigation tool inspired by Vimium and Ho
 
 ## Install as an app
 
-Run `scripts/build-app.sh`, then drag `build/HacKey.app` to Applications. It lives in the menu bar (keyboard icon) and asks only for **Accessibility**. **Settings…** in the icon's menu lets you record your own shortcuts, turn name search on or off, keep Click mode active after each click, set scroll speed and label count, and open HacKey at login. `scripts/build-app.sh` signs with a certificate named "HacKey Local Signing" if you have one (so the Accessibility grant survives rebuilds), otherwise ad-hoc. Ad-hoc signed builds lose the Accessibility grant on rebuild; set `HACKEY_SIGN_IDENTITY` to a code-signing certificate to keep it.
+Run `scripts/build-app.sh`, then drag `build/HacKey.app` to Applications. It lives in the menu bar (keyboard icon) and asks only for **Accessibility**. Everything is set from the icon's menu (there is no separate Settings window): record your own click/scroll shortcuts (Shift, Option, Control, Command or a function key; a bare letter is refused) or pick the default, turn name search on or off, keep Click mode active after each click, set scroll speed, open at login, ignore the frontmost app, and restore defaults. The **Permissions** submenu shows whether Accessibility (the only permission needed) is granted, and flags Screen Recording / Input Monitoring as not needed. `scripts/build-app.sh` signs with a certificate named "HacKey Local Signing" if you have one (so the Accessibility grant survives rebuilds), otherwise ad-hoc. Ad-hoc signed builds lose the Accessibility grant on rebuild; set `HACKEY_SIGN_IDENTITY` to a code-signing certificate to keep it.
 
 ## Build and Run
 

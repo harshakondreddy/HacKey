@@ -25,7 +25,7 @@ Run `.build/debug/Hackey --dump-targets` with the app in front (`open -a Finder 
 
 ## Settings, modes and shortcuts (manual, needs Accessibility)
 
-Drive the real Settings window through Accessibility (open it from the menu bar icon):
+Drive the menu-bar menu through Accessibility (`axtool menudump`, then press items; there is no Settings window):
 
 | Check | How | Expected |
 |---|---|---|

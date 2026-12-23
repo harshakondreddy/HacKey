@@ -36,7 +36,7 @@ Found by reading the code. "Verified by" is the test that covers the fix; "revie
 | 30 | Medium | Scrollbar page buttons got badges | Skip scrollbars | Finder dump |
 | 31 | High | Scan ran on the main thread and read ~12 attributes per element | One batched read per element, background thread, fan-out over upper tree levels | Finder dump: 460 nodes, about 430ms debug |
 | 32 | Medium | Only the frontmost window was labelled; the menu bar and status icons were not reachable | Add the app's menu bar and all apps' menu-bar icons (Dock when not auto-hidden) | Finder and System Settings dumps |
-| 33 | Medium | Pressing the shortcut while HacKey's own Settings window had focus scanned that window | Ignore our own bundle | review |
+| 33 | Medium | Pressing the shortcut while HacKey's own window had focus scanned that window | Ignore our own bundle | review |
 | 34 | High | A Return pressed before the scan finished was dropped; held ⌘⇧ after the shortcut turned the first letters into app shortcuts (Finder: ⌘⇧O opens Documents) | Remember an early Return; ignore the held activation modifiers for 0.9s | `returnPressedBeforeScanFinishesStillClicks`; keystroke runs in Finder |
 | 35 | High | Electron apps (Claude, ...) exposed almost nothing: web-content mode was keyed to a name list | Detect Electron/Chromium from the app's frameworks | Claude: 23 -> 72 targets |
 | 36 | High | A click at an element's centre could land on a neighbour; badges nudged downward looked like they belonged to the next row | Use the element's own AXPress / AXOpen first, coordinates only as fallback; nudge badges sideways | Finder, Chrome keystroke runs |
@@ -46,3 +46,4 @@ Found by reading the code. "Verified by" is the test that covers the fix; "revie
 | 40 | Medium | Finder column view: each item had a group badge and a name-field badge | Drop a group that contains its name field | `finderColumnViewGroupAroundANameFieldIsDropped`; column dump 105 -> 79 targets |
 | 41 | Medium | Every scan asked ~70 processes for menu-bar icons | Cache processes with none; warm the cache at launch | scan timing in app log |
 | 42 | Medium | In continuous mode our own synthetic click ended the mode (the mouse-down hook treated it as the user's) | Stamp our events and ignore them | review; continuous run in Chrome |
+| 43 | Medium | Settings window rendered as an empty title bar | Removed it; all settings live in the menu-bar menu, with a Permissions check and recordable Shift/Option/Fn shortcuts | user report |

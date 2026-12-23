@@ -35,9 +35,12 @@ func numbersAreClamped(input: Int, targets: Int, speed: Int) throws {
     #expect(settings.scrollSpeed == Int32(speed))
 }
 
-@Test func shortcutWithoutModifierIsRejected() throws {
-    let settings = try decode(#"{"clickActivationPrimary": {"keyCode": 0, "modifiers": ["shift"]}}"#)
-    #expect(settings.clickPrimary == Settings().clickPrimary)
+@Test func bareLetterIsRejectedButShiftOptionAndFunctionKeysAreAllowed() throws {
+    let bare = try decode(#"{"clickActivationPrimary": {"keyCode": 0, "modifiers": []}}"#)
+    #expect(bare.clickPrimary == Settings().clickPrimary)
+    let shift = try decode(#"{"clickActivationPrimary": {"keyCode": 0, "modifiers": ["shift"]}}"#)
+    #expect(shift.clickPrimary == KeyCombo(keyCode: 0, modifiers: .shift))
+    #expect(KeyCombo(keyCode: 122, modifiers: []).isSafeGlobalShortcut)
 }
 
 @Test func missingFileWritesDefaults() throws {

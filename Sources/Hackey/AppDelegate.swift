@@ -1,14 +1,36 @@
 import AppKit
+import CoreGraphics
 import Foundation
 import HackeyCore
-import SwiftUI
+import IOKit.hid
+import ServiceManagement
+
+/// A menu item that runs a closure, so the menu can be rebuilt freely each time it opens.
+private final class ActionItem: NSMenuItem {
+    private let run: () -> Void
+
+    init(_ title: String, checked: Bool = false, enabled: Bool = true, run: @escaping () -> Void = {}) {
+        self.run = run
+        super.init(title: title, action: #selector(fire), keyEquivalent: "")
+        target = self
+        state = checked ? .on : .off
+        isEnabled = enabled
+    }
+
+    required init(coder: NSCoder) { fatalError("not used") }
+
+    @objc private func fire() { run() }
+}
 
 @MainActor
-final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSWindowDelegate {
+final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     private let coordinator = HackeyCoordinator()
     private let instanceGuard = SingleInstanceGuard()
     private var statusItem: NSStatusItem?
-    private var settingsWindow: NSWindow?
+    private var recordingPanel: NSPanel?
+
+    private static let defaults = Settings()
+    private static let speeds: [Int32] = [20, 42, 80, 150]
 
     func applicationDidFinishLaunching(_ notification: Notification) {
         guard instanceGuard.acquire() else {
@@ -17,10 +39,13 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSWind
             return
         }
 
+        coordinator.onRecordingChange = { [weak self] slot in self?.showRecordingPrompt(for: slot) }
         coordinator.start()
         installMenuBarItem()
-        // First run without permission: show what is needed instead of leaving a silent icon.
-        if !coordinator.isTrusted { showSettings() }
+        // First run without permission: say what is needed and why, once, instead of a silent icon.
+        if !coordinator.isTrusted {
+            DispatchQueue.main.async { self.explainPermission() }
+        }
     }
 
     private func installMenuBarItem() {
@@ -28,118 +53,157 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSWind
         let image = AppIcon.image(size: 20, template: true)
         image.accessibilityDescription = "HacKey"
         statusItem?.button?.image = image
-
         let menu = NSMenu()
         menu.delegate = self
         statusItem?.menu = menu
     }
 
-    /// Rebuilt on every open so the shortcuts shown are the current ones.
+    // MARK: Menu
+
+    /// Rebuilt on every open, so every value shown is the current one.
     func menuNeedsUpdate(_ menu: NSMenu) {
-        let settings = coordinator.settings
         menu.removeAllItems()
-        func add(_ title: String, _ action: Selector, to menu: NSMenu, key: String = "") {
-            let item = NSMenuItem(title: title, action: action, keyEquivalent: key)
-            item.target = self
-            menu.addItem(item)
+        let settings = coordinator.settings
+
+        if !coordinator.isTrusted {
+            menu.addItem(ActionItem("⚠︎ Allow Accessibility to start…") { [self] in explainPermission() })
+            menu.addItem(.separator())
         }
-        add("Click Mode    \(settings.clickPrimary.display)", #selector(activateClickMode), to: menu)
-        add("Scroll Mode    \(settings.scroll.display)", #selector(activateScrollMode), to: menu)
+        menu.addItem(ActionItem("Click Mode    \(settings.clickPrimary.display)") { [self] in coordinator.activate(.click) })
+        menu.addItem(ActionItem("Scroll Mode    \(settings.scroll.display)") { [self] in coordinator.activate(.scroll) })
         menu.addItem(.separator())
-        add("Settings…", #selector(showSettings), to: menu, key: ",")
-        add("Ignore / Un-ignore Current App", #selector(toggleIgnoreCurrentApp), to: menu)
-        let advanced = NSMenu()
-        add("Show Diagnostics", #selector(showDiagnostics), to: advanced)
-        add("Run System Coverage Audit", #selector(runSystemCoverageAudit), to: advanced)
-        add("Reload Settings File", #selector(reloadSettings), to: advanced)
-        add("Reveal Settings File in Finder", #selector(revealSettingsFile), to: advanced)
-        let advancedItem = NSMenuItem(title: "Advanced", action: nil, keyEquivalent: "")
-        advancedItem.submenu = advanced
-        menu.addItem(advancedItem)
+
+        menu.addItem(ActionItem("Search by name", checked: !settings.labelsOnlyMode) { [self] in
+            change { $0.labelsOnlyMode.toggle() }
+        })
+        menu.addItem(ActionItem("Stay active after a click (Esc to leave)", checked: settings.continuousMode) { [self] in
+            change { $0.continuousMode.toggle() }
+        })
         menu.addItem(.separator())
-        add("Quit HacKey", #selector(quit), to: menu, key: "q")
+
+        menu.addItem(shortcutMenu("Click shortcut", current: settings.clickPrimary, slot: .click, fallback: Self.defaults.clickPrimary))
+        menu.addItem(shortcutMenu("Scroll shortcut", current: settings.scroll, slot: .scroll, fallback: Self.defaults.scroll))
+        menu.addItem(speedMenu(current: settings.scrollSpeed))
+        menu.addItem(ActionItem("Open at login", checked: SMAppService.mainApp.status == .enabled) {
+            // Only works from the packaged app; a bare executable throws.
+            do {
+                if SMAppService.mainApp.status == .enabled { try SMAppService.mainApp.unregister() } else { try SMAppService.mainApp.register() }
+            } catch { print("[Hackey] launch at login failed: \(error)") }
+        })
+        if let app = NSWorkspace.shared.frontmostApplication, let id = app.bundleIdentifier, id != Bundle.main.bundleIdentifier {
+            let ignored = settings.ignoredBundleIDs.contains(id)
+            menu.addItem(ActionItem("Ignore \(app.localizedName ?? id)", checked: ignored) { [self] in
+                change { if ignored { $0.ignoredBundleIDs.remove(id) } else { $0.ignoredBundleIDs.insert(id) } }
+            })
+        }
+        menu.addItem(.separator())
+
+        let permissions = NSMenuItem(title: "Permissions", action: nil, keyEquivalent: "")
+        permissions.submenu = permissionsMenu()
+        menu.addItem(permissions)
+        menu.addItem(ActionItem("Restore Default Settings") { [self] in
+            var restored = Self.defaults
+            restored.ignoredBundleIDs = coordinator.settings.ignoredBundleIDs
+            coordinator.update(restored)
+        })
+        menu.addItem(.separator())
+        let quit = ActionItem("Quit HacKey") { NSApp.terminate(nil) }
+        quit.keyEquivalent = "q"
+        menu.addItem(quit)
     }
 
-    @objc
-    private func showSettings() {
-        if settingsWindow == nil {
-            let window = NSWindow(contentViewController: NSHostingController(rootView: SettingsView(model: SettingsModel(coordinator: coordinator))))
-            window.title = "HacKey Settings"
-            window.styleMask = [.titled, .closable]
-            window.delegate = self
-            window.isReleasedWhenClosed = false
-            window.center()
-            settingsWindow = window
+    private func change(_ edit: (inout HackeyCore.Settings) -> Void) {
+        var updated = coordinator.settings
+        edit(&updated)
+        coordinator.update(updated)
+    }
+
+    private func shortcutMenu(_ title: String, current: KeyCombo, slot: HackeyCoordinator.ShortcutSlot, fallback: KeyCombo) -> NSMenuItem {
+        let item = NSMenuItem(title: "\(title)    \(current.display)", action: nil, keyEquivalent: "")
+        let submenu = NSMenu()
+        submenu.addItem(ActionItem("Change…") { [self] in coordinator.recordingSlot = slot })
+        submenu.addItem(ActionItem("Default (\(fallback.display))", checked: current == fallback) { [self] in
+            change { if slot == .click { $0.clickPrimary = fallback } else { $0.scroll = fallback } }
+        })
+        submenu.addItem(.separator())
+        submenu.addItem(ActionItem("Any of ⇧ ⌥ ⌃ ⌘ works; ⇧ or ⌥ with a letter stops typing it", enabled: false))
+        item.submenu = submenu
+        return item
+    }
+
+    private func speedMenu(current: Int32) -> NSMenuItem {
+        let item = NSMenuItem(title: "Scroll speed    \(current)", action: nil, keyEquivalent: "")
+        let submenu = NSMenu()
+        let names: [Int32: String] = [20: "Slow", 42: "Default", 80: "Fast", 150: "Very fast"]
+        for speed in Self.speeds {
+            submenu.addItem(ActionItem("\(names[speed] ?? "") (\(speed))", checked: speed == current) { [self] in
+                change { $0.scrollSpeed = speed }
+            })
         }
-        // An accessory app is never active by itself; without this the window opens behind others.
+        if !Self.speeds.contains(current) {
+            submenu.addItem(ActionItem("Custom (\(current))", checked: true))
+        }
+        item.submenu = submenu
+        return item
+    }
+
+    /// HacKey needs Accessibility and nothing else. This shows that, and flags anything extra that is switched on.
+    private func permissionsMenu() -> NSMenu {
+        let menu = NSMenu()
+        menu.addItem(ActionItem(coordinator.isTrusted ? "Accessibility: allowed ✓ (the only one needed)" : "Accessibility: not allowed yet — needed", enabled: false))
+        let screen = CGPreflightScreenCaptureAccess()
+        menu.addItem(ActionItem(screen ? "Screen Recording: ON but not needed — you can remove it" : "Screen Recording: not used ✓", enabled: false))
+        let input = IOHIDCheckAccess(kIOHIDRequestTypeListenEvent) == kIOHIDAccessTypeGranted
+        menu.addItem(ActionItem(input ? "Input Monitoring: ON but not needed — you can remove it" : "Input Monitoring: not used ✓", enabled: false))
+        menu.addItem(.separator())
+        menu.addItem(ActionItem("Open Accessibility Settings…") { Self.openAccessibilitySettings() })
+        return menu
+    }
+
+    // MARK: Permission and recording prompts
+
+    private static func openAccessibilitySettings() {
+        NSWorkspace.shared.open(URL(string: "x-apple.systempreferences:com.apple.preference.security?Privacy_Accessibility")!)
+    }
+
+    private func explainPermission() {
         NSApp.activate(ignoringOtherApps: true)
-        settingsWindow?.makeKeyAndOrderFront(nil)
-    }
-
-    func windowWillClose(_ notification: Notification) {
-        coordinator.isRecordingShortcut = false
-    }
-
-    @objc
-    private func toggleIgnoreCurrentApp() {
-        guard let (appName, isIgnored) = coordinator.toggleIgnoreForFrontmostApp() else {
-            return
+        let alert = NSAlert()
+        alert.messageText = "HacKey needs one permission: Accessibility"
+        alert.informativeText = "It reads buttons and fields in the app in front and sends your click. Nothing else: no screen recording, no input monitoring. Turn HacKey on in the list that opens, then use the shortcut."
+        alert.addButton(withTitle: "Open System Settings")
+        alert.addButton(withTitle: "Later")
+        if alert.runModal() == .alertFirstButtonReturn {
+            coordinator.requestPermission()
+            Self.openAccessibilitySettings()
         }
-        let alert = NSAlert()
-        alert.messageText = isIgnored ? "App Ignored" : "App Un-ignored"
-        alert.informativeText = isIgnored
-            ? "Hackey will no longer activate over \(appName)."
-            : "Hackey will activate over \(appName) again."
-        alert.addButton(withTitle: "OK")
-        alert.runModal()
     }
 
-    @objc
-    private func reloadSettings() {
-        coordinator.reloadSettingsFromDisk()
-    }
-
-    @objc
-    private func revealSettingsFile() {
-        NSWorkspace.shared.selectFile(coordinator.settingsFilePath, inFileViewerRootedAtPath: "")
-    }
-
-    @objc
-    private func activateClickMode() {
-        coordinator.activate(.click)
-    }
-
-    @objc
-    private func activateScrollMode() {
-        coordinator.activate(.scroll)
-    }
-
-    @objc
-    private func showDiagnostics() {
-        let alert = NSAlert()
-        alert.messageText = "Hackey Diagnostics"
-        alert.informativeText = coordinator.diagnosticsSummary()
-        alert.addButton(withTitle: "OK")
-        alert.runModal()
-    }
-
-    @objc
-    private func runSystemCoverageAudit() {
-        let alert = NSAlert()
-        alert.messageText = "Hackey Coverage Audit"
-
-        if let url = coordinator.runSystemCoverageAudit() {
-            alert.informativeText = "Audit complete.\nSaved to:\n\(url.path)"
-        } else {
-            alert.informativeText = "Audit failed to write report file."
+    /// A small panel that tells the user the next shortcut is being captured; it never takes focus.
+    private func showRecordingPrompt(for slot: HackeyCoordinator.ShortcutSlot?) {
+        recordingPanel?.orderOut(nil)
+        recordingPanel = nil
+        guard let slot else { return }
+        let text = "Press the new \(slot == .click ? "Click mode" : "Scroll mode") shortcut…   Esc to cancel"
+        let label = NSTextField(labelWithString: text)
+        label.font = .systemFont(ofSize: 15, weight: .medium)
+        label.textColor = .white
+        label.sizeToFit()
+        let panel = NSPanel(contentRect: NSRect(x: 0, y: 0, width: label.frame.width + 40, height: label.frame.height + 24),
+                            styleMask: [.borderless, .nonactivatingPanel], backing: .buffered, defer: false)
+        panel.level = .statusBar
+        panel.isOpaque = false
+        panel.backgroundColor = NSColor.black.withAlphaComponent(0.85)
+        panel.hasShadow = true
+        panel.ignoresMouseEvents = true
+        label.frame.origin = NSPoint(x: 20, y: 12)
+        panel.contentView?.addSubview(label)
+        panel.contentView?.wantsLayer = true
+        panel.contentView?.layer?.cornerRadius = 10
+        if let screen = NSScreen.main {
+            panel.setFrameOrigin(NSPoint(x: screen.frame.midX - panel.frame.width / 2, y: screen.frame.maxY - 120))
         }
-
-        alert.addButton(withTitle: "OK")
-        alert.runModal()
-    }
-
-    @objc
-    private func quit() {
-        NSApp.terminate(nil)
+        panel.orderFrontRegardless()
+        recordingPanel = panel
     }
 }

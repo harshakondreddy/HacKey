@@ -26,7 +26,6 @@ final class HackeyCoordinator {
         // A hung target app must not stall keyboard handling.
         AXUIElementSetMessagingTimeout(AXUIElementCreateSystemWide(), 0.25)
         session.settings = SettingsFile.load(from: settingsURL)
-        permissions.ensurePermission()
         hotkeys.start()
         scanner.refreshScreens()
         if let app = NSWorkspace.shared.frontmostApplication, permissions.isTrusted(for: nil) {
@@ -47,8 +46,14 @@ final class HackeyCoordinator {
 
     var settings: Settings { session.settings }
 
-    /// True while a shortcut is being recorded: activation shortcuts must not fire then.
-    var isRecordingShortcut = false
+    enum ShortcutSlot { case click, scroll }
+
+    /// While set, the next key press with a modifier (or a function key) becomes that shortcut. Esc cancels.
+    /// The global tap captures it, so no window has to be focused.
+    var recordingSlot: ShortcutSlot? {
+        didSet { onRecordingChange?(recordingSlot) }
+    }
+    var onRecordingChange: ((ShortcutSlot?) -> Void)?
 
     func update(_ settings: Settings) {
         cancel()
@@ -57,6 +62,9 @@ final class HackeyCoordinator {
     }
 
     var isTrusted: Bool { permissions.isTrusted(for: nil) }
+
+    /// Asks macOS to list HacKey under Accessibility (the system prompt), once the user has agreed.
+    func requestPermission() { permissions.ensurePermission() }
 
     func reloadSettingsFromDisk() {
         cancel()
@@ -122,7 +130,17 @@ final class HackeyCoordinator {
     private var activatedAt = DispatchTime.now()
 
     private func handle(_ original: KeyPress) -> Bool {
-        if isRecordingShortcut { return false }
+        if let slot = recordingSlot {
+            if original.keyCode == KeyCode.escape { recordingSlot = nil; return true }
+            let combo = KeyCombo(key: original.key, keyCode: original.keyCode, modifiers: original.modifiers)
+            // A bare letter is ignored (and swallowed) so the user can try again.
+            guard combo.isSafeGlobalShortcut else { return true }
+            var updated = session.settings
+            if slot == .click { updated.clickPrimary = combo } else { updated.scroll = combo }
+            recordingSlot = nil
+            update(updated)
+            return true
+        }
         var press = original
         // Right after ⌘⇧K people are usually still holding ⌘⇧ when they start typing, which
         // would read as ⌘⇧S and exit the mode. For a moment, ignore those held modifiers.

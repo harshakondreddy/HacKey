@@ -54,10 +54,14 @@ public struct KeyCombo: Equatable, Sendable {
         return false
     }
 
-    /// A global shortcut without Command, Control or Option would hijack typing.
+    /// Function-key codes: safe to use alone because they never type a character.
+    private static let functionKeys: Set<UInt16> = [122, 120, 99, 118, 96, 97, 98, 100, 101, 109, 103, 111, 105, 107, 113, 106, 64, 79, 80, 90]
+
+    /// Any modifier (⇧, ⌥, ⌃ or ⌘) with a key, or a function key alone. A bare letter would hijack typing.
+    /// Note ⇧+letter and ⌥+letter stop those characters being typed while HacKey is running.
     public var isSafeGlobalShortcut: Bool {
-        (keyCode != nil || !(key ?? "").isEmpty)
-            && !modifiers.isDisjoint(with: [.command, .control, .option])
+        guard keyCode != nil || !(key ?? "").isEmpty else { return false }
+        return !modifiers.isEmpty || keyCode.map(Self.functionKeys.contains) == true
     }
 }
 
