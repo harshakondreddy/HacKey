@@ -264,7 +264,12 @@ final class AXElementScanner: @unchecked Sendable {
         let frameFiltered = filterByElementFrameQuality(qualityFiltered, focusedFrame: focusedFrame)
         // Keep the highest-priority targets, then label them in reading order.
         let prioritized = Array(frameFiltered.prefix(max(maxCount, 0)))
-        let mappedTargets = label(prioritized + systemTargets(frontmost: app))
+        var everything = prioritized + systemTargets(frontmost: app)
+        // An open menu (a right-click menu, or one from the menu bar) takes the keyboard: label only its items,
+        // not the page behind it, and skip the separator lines.
+        let menuItems = everything.filter { $0.3 == "AXMenuItem" && !($0.2.isEmpty && ($0.4?.height ?? 0) < 14) }
+        if !menuItems.isEmpty { everything = menuItems }
+        let mappedTargets = label(everything)
         return ClickScanResult(targets: mappedTargets, focusedFrame: focusedFrame)
     }
 

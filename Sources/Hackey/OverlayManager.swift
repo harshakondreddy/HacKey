@@ -50,7 +50,8 @@ final class OverlayWindow: NSWindow {
             defer: false
         )
 
-        level = .statusBar
+        // Above pop-up menus, or the labels of a right-click menu are hidden behind it.
+        level = NSWindow.Level(rawValue: NSWindow.Level.popUpMenu.rawValue + 1)
         isOpaque = false
         backgroundColor = .clear
         hasShadow = false
