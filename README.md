@@ -35,9 +35,12 @@ Run `swift build` after changes, then start the executable again.
 
 ## Tests
 
-Run `swift test` from the repository folder.
+| Command | What it checks | Needs |
+|---|---|---|
+| `swift test` | Keyboard behaviour, settings, labels, geometry (`HackeyCore`) | macOS or Linux |
+| `scripts/e2e.sh` | The real app against a fixture window | macOS desktop, Accessibility permission for both built binaries |
 
-The current unit tests cover label-generation properties, including uniqueness, fixed-width/prefix-free behavior, and numeric-label cycling. They do not establish end-to-end compatibility with every macOS application.
+CI runs both on every pull request. See [docs/TEST_PLAN.md](docs/TEST_PLAN.md) and [docs/BUGS.md](docs/BUGS.md).
 
 ## Default Global Shortcuts
 
@@ -60,7 +63,7 @@ Activate Click mode over an application window. HacKey displays short labels ove
 - **Right-click:** `Shift+Return`.
 - **Command-click:** `Cmd+Return`, for example to open a supported link in a new tab.
 - **Edit search:** `Delete` or `Backspace` removes the last character.
-- **Exit:** `Escape` leaves Click mode without clicking.
+- **Exit:** `Escape` leaves Click mode without clicking. Other `Cmd` or `Control` shortcuts, a mouse click, or switching apps also exit, and the shortcut reaches the app.
 
 ## Scroll Mode
 
@@ -88,7 +91,7 @@ The **Hackey** menu includes:
 
 Settings are stored at `~/Library/Application Support/Hackey/settings.json`. The file is created with defaults on first launch.
 
-Quit HacKey before editing, or use **Reload Settings** after saving changes. Preserve valid JSON.
+Quit HacKey before editing, or use **Reload Settings** after saving changes. An invalid file is copied to `settings.json.invalid` before defaults are restored. Shortcuts need `command`, `option`, or `control`.
 
 | Setting | Purpose |
 |---|---|
@@ -105,11 +108,11 @@ Shortcut settings contain `key`, `keyCode`, and `modifiers`. Supported modifier 
 ## Architecture
 
 - **`AXElementScanner.swift`:** Traverses the frontmost application's Accessibility tree within depth, time, and node-count limits, filtering and deduplicating interaction targets.
-- **`HackeyCoordinator.swift`:** Manages navigation modes, search state, target focus, and keyboard dispatch.
+- **`HackeyCore/`:** Platform-independent logic: mode state machine, settings, labels, geometry.
+- **`HackeyCoordinator.swift`:** Connects `HackeyCore` to scanning, overlays, and input events.
 - **`HotkeyMonitor.swift`:** Handles global shortcuts and captures navigation keystrokes through a `CGEventTap`.
 - **`InteractionPerformer.swift`:** Performs clicks and scrolling using synthetic `CGEvent` input at target coordinates.
 - **`OverlayManager.swift`:** Draws target-label overlays across screens.
-- **`SettingsStore.swift`:** Loads and saves settings.
 - **`AppDelegate.swift`:** Handles application lifecycle and the menu bar interface.
 
 ## Known Limitations

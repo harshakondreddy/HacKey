@@ -1,0 +1,126 @@
+import Foundation
+
+public struct Settings: Equatable, Sendable {
+    public var clickPrimary = KeyCombo(keyCode: KeyCode.k, modifiers: [.command, .shift])
+    public var clickSecondary = KeyCombo(keyCode: KeyCode.k, modifiers: [.command, .option])
+    public var scroll = KeyCombo(keyCode: KeyCode.j, modifiers: [.command, .shift])
+    public var labelsOnlyMode = false
+    public var scrollSpeed: Int32 = 42
+    public var maxTargets = 160
+    public var ignoredBundleIDs: Set<String> = []
+
+    public static let scrollSpeedRange: ClosedRange<Int32> = 1...1000
+    public static let maxTargetsRange = 1...676
+
+    public init() {}
+}
+
+/// The JSON file keeps its original key names. Every field is optional so one
+/// missing or mistyped value does not discard the rest of the user's settings.
+extension Settings: Codable {
+    private enum CodingKeys: String, CodingKey {
+        case clickPrimary = "clickActivationPrimary"
+        case clickSecondary = "clickActivationSecondary"
+        case scroll = "scrollActivation"
+        case labelsOnlyMode, scrollSpeed, maxTargets, ignoredBundleIDs
+    }
+
+    public init(from decoder: Decoder) throws {
+        self.init()
+        let values = try decoder.container(keyedBy: CodingKeys.self)
+        func read<T: Decodable>(_ type: T.Type, _ key: CodingKeys) -> T? {
+            (try? values.decodeIfPresent(type, forKey: key)) ?? nil
+        }
+        func combo(_ key: CodingKeys, _ fallback: KeyCombo) -> KeyCombo {
+            guard let combo = read(StoredCombo.self, key)?.combo, combo.isSafeGlobalShortcut else {
+                return fallback
+            }
+            return combo
+        }
+        clickPrimary = combo(.clickPrimary, clickPrimary)
+        clickSecondary = combo(.clickSecondary, clickSecondary)
+        scroll = combo(.scroll, scroll)
+        labelsOnlyMode = read(Bool.self, .labelsOnlyMode) ?? labelsOnlyMode
+        if let speed = read(Int.self, .scrollSpeed) {
+            scrollSpeed = Int32(clamping: speed).clamped(to: Self.scrollSpeedRange)
+        }
+        if let maximum = read(Int.self, .maxTargets) {
+            maxTargets = maximum.clamped(to: Self.maxTargetsRange)
+        }
+        ignoredBundleIDs = Set(read([String].self, .ignoredBundleIDs) ?? [])
+    }
+
+    public func encode(to encoder: Encoder) throws {
+        var values = encoder.container(keyedBy: CodingKeys.self)
+        try values.encode(StoredCombo(clickPrimary), forKey: .clickPrimary)
+        try values.encode(StoredCombo(clickSecondary), forKey: .clickSecondary)
+        try values.encode(StoredCombo(scroll), forKey: .scroll)
+        try values.encode(labelsOnlyMode, forKey: .labelsOnlyMode)
+        try values.encode(scrollSpeed, forKey: .scrollSpeed)
+        try values.encode(maxTargets, forKey: .maxTargets)
+        try values.encode(ignoredBundleIDs.sorted(), forKey: .ignoredBundleIDs)
+    }
+}
+
+private struct StoredCombo: Codable {
+    var key: String?
+    var keyCode: UInt16?
+    var modifiers: [String]
+
+    private static let names: [(String, Modifiers)] = [
+        ("command", .command), ("shift", .shift), ("option", .option), ("control", .control),
+    ]
+
+    init(_ combo: KeyCombo) {
+        key = combo.key
+        keyCode = combo.keyCode
+        modifiers = Self.names.filter { combo.modifiers.contains($0.1) }.map(\.0)
+    }
+
+    var combo: KeyCombo {
+        var flags: Modifiers = []
+        for (name, flag) in Self.names where modifiers.contains(name) {
+            flags.insert(flag)
+        }
+        return KeyCombo(key: key, keyCode: keyCode, modifiers: flags)
+    }
+}
+
+extension Comparable {
+    func clamped(to range: ClosedRange<Self>) -> Self {
+        min(max(self, range.lowerBound), range.upperBound)
+    }
+}
+
+public enum SettingsFile {
+    /// Missing file: writes defaults. Unreadable JSON: keeps a copy as
+    /// `<name>.invalid` before writing defaults, so nothing is lost.
+    public static func load(from url: URL) -> Settings {
+        guard let data = try? Data(contentsOf: url) else {
+            let defaults = Settings()
+            if !FileManager.default.fileExists(atPath: url.path) { save(defaults, to: url) }
+            return defaults
+        }
+        if let settings = try? JSONDecoder().decode(Settings.self, from: data) {
+            return settings
+        }
+        let backup = url.appendingPathExtension("invalid")
+        do {
+            try data.write(to: backup, options: .atomic)
+            save(Settings(), to: url)
+        } catch {
+            print("[Hackey] could not back up invalid settings: \(error)")
+        }
+        return Settings()
+    }
+
+    public static func save(_ settings: Settings, to url: URL) {
+        let encoder = JSONEncoder()
+        encoder.outputFormatting = [.prettyPrinted, .sortedKeys]
+        do {
+            try encoder.encode(settings).write(to: url, options: .atomic)
+        } catch {
+            print("[Hackey] could not save settings: \(error)")
+        }
+    }
+}

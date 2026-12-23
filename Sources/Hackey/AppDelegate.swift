@@ -1,5 +1,6 @@
 import AppKit
 import Foundation
+import HackeyCore
 
 @MainActor
 final class AppDelegate: NSObject, NSApplicationDelegate {
@@ -9,6 +10,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
     func applicationDidFinishLaunching(_ notification: Notification) {
         guard instanceGuard.acquire() else {
+            print("[Hackey] another instance is already running")
             NSApp.terminate(nil)
             return
         }
@@ -70,12 +72,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
     @objc
     private func activateClickMode() {
-        coordinator.activateClickModeFromMenu()
+        coordinator.activate(.click)
     }
 
     @objc
     private func activateScrollMode() {
-        coordinator.activateScrollModeFromMenu()
+        coordinator.activate(.scroll)
     }
 
     @objc

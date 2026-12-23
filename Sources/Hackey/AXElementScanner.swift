@@ -3,6 +3,7 @@ import ApplicationServices
 import CoreGraphics
 import Dispatch
 import Foundation
+import HackeyCore
 
 enum ScanIntensity {
     case fast
@@ -51,14 +52,6 @@ final class AXElementScanner {
         "com.microsoft.VSCode"
     ]
 
-    func scanClickableTargets(maxCount: Int) -> [HintTarget] {
-        guard let app = NSWorkspace.shared.frontmostApplication else {
-            return []
-        }
-
-        return scanClickableTargetsResult(for: app, maxCount: maxCount, intensity: .fast).targets
-    }
-
     /// Re-reads an element's CURRENT on-screen position directly from the live
     /// AXUIElement (fresh AXPosition/AXSize), instead of trusting the point captured
     /// at scan time. Coordinate-based clicks (used whenever kAXPressAction isn't
@@ -101,7 +94,7 @@ final class AXElementScanner {
         let deadline = DispatchTime.now() + .milliseconds(intensity == .full ? 1500 : 700)
 
         let appElement = AXUIElementCreateApplication(app.processIdentifier)
-        enableManualAccessibility(on: appElement)
+        enableManualAccessibility(on: appElement, bundleID: bundleID)
         let windows = copyArrayAttribute(appElement, key: kAXWindowsAttribute as String)
         let realWindows = windows.filter { !isDesktopLikeWindow($0) }
 
@@ -167,8 +160,10 @@ final class AXElementScanner {
         let filtered = filterByFocusedWindowIfAvailable(deduped, focusedFrame: focusedFrame)
         let qualityFiltered = filterLowValueContainerTargets(filtered)
         let frameFiltered = filterByElementFrameQuality(qualityFiltered, focusedFrame: focusedFrame)
-        let finalTargets = Array(frameFiltered.prefix(maxCount))
-        let labels = Self.makeLabels(count: finalTargets.count)
+        // Keep the highest-priority targets, then label them in reading order.
+        let prioritized = Array(frameFiltered.prefix(max(maxCount, 0)))
+        let finalTargets = Geometry.readingOrder(prioritized.map { $0.1 }).map { prioritized[$0] }
+        let labels = Labels.letters(count: finalTargets.count)
 
         let mappedTargets = zip(finalTargets, labels).map { item, label in
             HintTarget(axElement: item.0, point: item.1, title: item.2, role: item.3, label: label, elementFrame: item.4)
@@ -197,29 +192,25 @@ final class AXElementScanner {
         return "Clickable targets: \(targets.count)\nTop roles: \(roleSummary)"
     }
 
-    func scanScrollAreas(maxCount: Int = 20) -> [HintTarget] {
+    func scanScrollAreas() -> [HintTarget] {
         guard let app = NSWorkspace.shared.frontmostApplication else {
             return []
         }
 
         let appElement = AXUIElementCreateApplication(app.processIdentifier)
-        let windows = copyArrayAttribute(appElement, key: kAXWindowsAttribute as String)
+        enableManualAccessibility(on: appElement, bundleID: app.bundleIdentifier ?? "")
+        let focused = copyElementAttribute(appElement, key: kAXFocusedWindowAttribute as String)
+            ?? copyElementAttribute(appElement, key: kAXMainWindowAttribute as String)
+        let windows = focused.map { [$0] } ?? copyArrayAttribute(appElement, key: kAXWindowsAttribute as String)
         var areas: [(AXUIElement, CGPoint, String, String, CGRect?)] = []
 
         for window in windows {
-            scanScrollable(window, depth: 0, maxDepth: 6, out: &areas, hardLimit: maxCount * 3)
-            if areas.count >= maxCount * 3 {
-                break
-            }
+            scanScrollable(window, depth: 0, maxDepth: 12, out: &areas, hardLimit: 30)
         }
 
-        // Scroll-mode selection only ever reads a single digit key (0-9), so any target
-        // beyond the 10th is both unreachable by keystroke AND would be assigned a
-        // duplicate label (`makeNumericLabels` wraps with `% 10`). Cap at 10 to guarantee
-        // every visible badge is unique and directly reachable.
-        let cappedCount = min(maxCount, 10)
-        let deduped = dedupe(areas).prefix(cappedCount)
-        let labels = Self.makeNumericLabels(count: deduped.count)
+        // Only ten areas are addressable with a single digit key.
+        let deduped = Array(dedupe(areas).prefix(10))
+        let labels = Labels.digits(count: deduped.count)
         return zip(deduped, labels).map { item, label in
             HintTarget(axElement: item.0, point: item.1, title: item.2, role: item.3, label: label, elementFrame: item.4)
         }
@@ -292,11 +283,10 @@ final class AXElementScanner {
         // this ensures the scan budget is spent on actual content instead of being
         // exhausted while still walking through window chrome.
         let children = copyChildElements(element, includeDiscoveredAttributes: includeDiscoveredAttributes)
-        let orderedChildren = children.sorted { lhs, rhs in
-            let lhsArea = frame(of: lhs).map { $0.width * $0.height } ?? 0
-            let rhsArea = frame(of: rhs).map { $0.width * $0.height } ?? 0
-            return lhsArea > rhsArea
-        }
+        let orderedChildren = children
+            .map { child in (child, frame(of: child).map { $0.width * $0.height } ?? 0) }
+            .sorted { $0.1 > $1.1 }
+            .map { $0.0 }
 
         for child in orderedChildren {
             scanChildren(
@@ -419,17 +409,7 @@ final class AXElementScanner {
     }
 
     private func dedupe(_ list: [(AXUIElement, CGPoint, String, String, CGRect?)]) -> [(AXUIElement, CGPoint, String, String, CGRect?)] {
-        var seen = Set<String>()
-        var out: [(AXUIElement, CGPoint, String, String, CGRect?)] = []
-        for item in list {
-            let bucketX = Int(item.1.x / 3.0)
-            let bucketY = Int(item.1.y / 3.0)
-            let key = "\(bucketX)-\(bucketY)-\(item.3)"
-            if seen.insert(key).inserted {
-                out.append(item)
-            }
-        }
-        return out
+        Geometry.uniqueIndices(points: list.map { $0.1 }, kinds: list.map { $0.3 }).map { list[$0] }
     }
 
     private func filterByFocusedWindowIfAvailable(
@@ -513,10 +493,12 @@ final class AXElementScanner {
             return false
         }
 
+        let primaryHeight = NSScreen.screens.first?.frame.height ?? 0
         let coveredByAnyScreen = NSScreen.screens.contains { screen in
+            let screenFrame = Geometry.quartzRect(fromCocoa: screen.frame, primaryHeight: primaryHeight)
             let screenArea = screen.frame.width * screen.frame.height
             guard screenArea > 0 else { return false }
-            let overlap = screen.frame.intersection(elementFrame)
+            let overlap = screenFrame.intersection(elementFrame)
             let overlapArea = overlap.width * overlap.height
             return overlapArea >= screenArea * 0.95
         }
@@ -558,10 +540,10 @@ final class AXElementScanner {
     private func copyElementAttribute(_ element: AXUIElement, key: String) -> AXUIElement? {
         var raw: CFTypeRef?
         let result = AXUIElementCopyAttributeValue(element, key as CFString, &raw)
-        guard result == .success else {
+        guard result == .success, let value = raw, CFGetTypeID(value) == AXUIElementGetTypeID() else {
             return nil
         }
-        return raw as! AXUIElement?
+        return (value as! AXUIElement)
     }
 
     private func parentRole(of element: AXUIElement) -> String? {
@@ -683,9 +665,13 @@ final class AXElementScanner {
         return arr
     }
 
-    private func enableManualAccessibility(on appElement: AXUIElement) {
+    private func enableManualAccessibility(on appElement: AXUIElement, bundleID: String) {
+        // Electron listens for this; other apps ignore it.
         _ = AXUIElementSetAttributeValue(appElement, "AXManualAccessibility" as CFString, kCFBooleanTrue)
-        _ = AXUIElementSetAttributeValue(appElement, "AXEnhancedUserInterface" as CFString, kCFBooleanTrue)
+        // Chromium needs this one, but it breaks window managers, so only set it there.
+        if shouldUseSearchPredicateFallback(bundleID: bundleID) {
+            _ = AXUIElementSetAttributeValue(appElement, "AXEnhancedUserInterface" as CFString, kCFBooleanTrue)
+        }
     }
 
     private func shouldUseSearchPredicateFallback(bundleID: String) -> Bool {
@@ -696,7 +682,6 @@ final class AXElementScanner {
             || bundleID.lowercased().contains("chrome")
             || bundleID.lowercased().contains("slack")
             || bundleID.lowercased().contains("electron")
-            || bundleID.lowercased().contains("code")
     }
 
     private func cgWindowFrame(for pid: pid_t) -> CGRect? {
@@ -808,58 +793,5 @@ final class AXElementScanner {
             return nil
         }
         return (value as! AXValue)
-    }
-
-    static func makeLabels(count: Int) -> [String] {
-        guard count > 0 else {
-            return []
-        }
-
-        let alphabet = Array("asdfjklghqwertyuiopzxcvbnm")
-        let base = alphabet.count
-        // All labels in a batch MUST be the same fixed length. A bijective
-        // variable-length scheme (like Excel columns: a, b, ... z, aa, ab, ...)
-        // gives the first `base` targets a single-character label and every
-        // target after that a two-character label - but that is NOT a
-        // prefix-free set ("a" is a literal prefix of "aa"), so typing "a"
-        // immediately commits to the single-letter target (see the exact-match
-        // check in HackeyCoordinator.handleClickMode) before a second keystroke
-        // can ever be read. Every longer label sharing that first letter becomes
-        // permanently unreachable by keystroke - this was a real, major bug:
-        // once a window/page had more than 26 targets, dozens of assigned
-        // "keystrokes" silently could never be typed, and pressing what looked
-        // like a valid single-letter label for a *different* target (whose
-        // first letter happened to collide) would appear to work while actually
-        // being ambiguous. Using one fixed width for the whole batch (computed
-        // from the total count) sidesteps this entirely: no fixed-length string
-        // can ever be a prefix of another string of the same length.
-        var width = 1
-        while pow(Double(base), Double(width)) < Double(count) {
-            width += 1
-        }
-
-        var labels: [String] = []
-        labels.reserveCapacity(count)
-        for i in 0..<count {
-            labels.append(fixedWidthLabel(for: i, width: width, alphabet: alphabet))
-        }
-        return labels
-    }
-
-    static func makeNumericLabels(count: Int) -> [String] {
-        return (0..<count).map { String($0 % 10) }
-    }
-
-    private static func fixedWidthLabel(for value: Int, width: Int, alphabet: [Character]) -> String {
-        let base = alphabet.count
-        var n = value
-        var chars: [Character] = []
-
-        for _ in 0..<width {
-            chars.append(alphabet[n % base])
-            n /= base
-        }
-
-        return String(chars.reversed())
     }
 }
