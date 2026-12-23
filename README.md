@@ -26,13 +26,27 @@ These images are rendered by HacKey itself (`Hackey --write-panel-preview`, `--w
 ## Install
 
 1. Download **HacKey-x.y.z.dmg** (or the `.zip`) from the [Releases page](https://github.com/harshakondreddy/HacKey/releases) and drag **HacKey** to **Applications**.
-2. First launch: **right-click HacKey → Open → Open**. The build is not notarized by Apple, so a plain double-click is refused once. (Or: `xattr -dr com.apple.quarantine /Applications/HacKey.app`.)
+2. First launch: macOS will say it could not verify HacKey. See [First launch warning](#first-launch-warning-read-this) below. It takes 30 seconds.
 3. Click the keyboard icon in the menu bar. HacKey explains and asks for **Accessibility**. Turn HacKey on in the list that opens.
 4. Press `⇧⌘K`, type a name, press Return.
 
 Needs macOS 13 (Ventura) or later.
 
 **Updating:** release builds are ad-hoc signed, so macOS forgets the Accessibility grant when you install a newer version. Remove HacKey from the Accessibility list with “−”, add it again with “+”. Building it yourself with a stable certificate avoids this (see [Build from source](#build-from-source)).
+
+## First launch warning (read this)
+
+The first time you open HacKey, macOS shows **“HacKey.app” Not Opened: Apple could not verify “HacKey.app” is free of malware.**
+
+**This is not malware and the warning can be ignored.** HacKey is free and open source: every line is in this repository, and you can build it yourself. macOS shows the message because the app is not *notarized*, which needs a paid Apple Developer account ($99 a year). I have not bought one for a free hobby project, so Apple has not scanned the app. That is the only reason for the warning.
+
+To open it:
+1. In the warning, click **Done** (not “Move to Trash”).
+2. Open **System Settings → Privacy & Security**, scroll to the Security section, find the line about HacKey being blocked and click **Open Anyway**. Confirm with your password or Touch ID, then click **Open**.
+3. Prefer Terminal? One line does the same: `xattr -dr com.apple.quarantine /Applications/HacKey.app`, then open HacKey as usual.
+4. When HacKey asks, turn it on under **Privacy & Security → Accessibility** (macOS 27.3 and later: **System & App Protection Override**).
+
+You only do this once per install. After an update you also need to switch HacKey off and on again in the Accessibility list, because the unsigned build looks like a new app to macOS. Want proof of what you downloaded? Run `shasum -a 256 HacKey-0.3.0.dmg` and compare with `SHA256SUMS` on the Releases page, or read the code and build it yourself (see [Set up from scratch](#set-up-from-scratch)).
 
 ## Using it
 
@@ -92,7 +106,7 @@ The full feature and screen list is in [docs/FEATURES.md](docs/FEATURES.md).
 
 **Risks to know**
 - Accessibility lets an app control your Mac. Only grant it to software you trust; the code is here to read.
-- Release builds are **not notarized** and are **ad-hoc signed** (no paid Apple Developer ID yet), so macOS shows a warning on first open and forgets the grant after an update. Verify a download before opening it: `shasum -a 256 -c SHA256SUMS` next to the file, or build from source.
+- Release builds are **not notarized** and are **ad-hoc signed** (no paid Apple Developer ID yet), so macOS shows a warning on first open (see [First launch warning](#first-launch-warning-read-this)) and forgets the grant after an update. Verify a download before opening it: `shasum -a 256 -c SHA256SUMS` next to the file, or build from source.
 - A click HacKey sends is a real click. Check the highlight before pressing Return on destructive controls.
 - Secure input fields (passwords) are invisible to HacKey by design of macOS.
 
@@ -153,7 +167,7 @@ Use another certificate with `HACKEY_SIGN_IDENTITY="Your Certificate Name" scrip
 |---|---|
 | Nothing happens on `⇧⌘K` | Check the panel footer says Accessibility is on. Quit and relaunch after granting. Another app may own the shortcut: record a new one in the panel. |
 | Granted, but it asks again after a rebuild | You built ad-hoc; do step 4. |
-| “HacKey can't be opened” | Right-click → Open once, or `xattr -dr com.apple.quarantine HacKey.app`. |
+| “Not Opened / could not verify” | Privacy & Security → Open Anyway, or `xattr -dr com.apple.quarantine HacKey.app`. |
 | Second launch does nothing | A copy is already running (menu-bar icon). Quit it first. |
 | Few labels in an Electron app | Wait a moment after the app opens and press the shortcut again. |
 | Keys ignored in a password field | Secure input hides keystrokes from every keyboard tool. |
@@ -194,7 +208,7 @@ git push origin main v0.3.1     # the tag starts the pipeline
 
 A few minutes later **HacKey-0.3.1.dmg**, **.zip** and **SHA256SUMS** appear on the Releases page, with the install notes from `docs/RELEASE_NOTES.md`. Run it by hand from the Actions tab to only build and download the files as an artifact.
 
-Not done yet: Developer ID signing and notarization (needs a paid Apple Developer account; once you have one, sign in `package.sh` and add `notarytool` to the workflow, which also removes the right-click-Open step and the re-grant on update).
+Not done yet: Developer ID signing and notarization (needs a paid Apple Developer account; once you have one, sign in `package.sh` and add `notarytool` to the workflow, which also removes the first-launch warning and the re-grant on update).
 
 ## Architecture
 - `Sources/HackeyCore/`: pure logic, no AppKit: the session state machine (`Session`), settings, fuzzy matching, labels, geometry.

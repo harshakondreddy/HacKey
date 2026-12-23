@@ -1,7 +1,7 @@
 ## Install
 
 1. Download `HacKey-<version>.dmg` (or the `.zip`) below, open it and drag **HacKey** to **Applications**.
-2. The first time, **right-click HacKey → Open → Open** (the build is not notarized by Apple, so a plain double-click is refused once).
+2. The first time, macOS says it could not verify HacKey. It is not malware (just not notarized, which needs a paid Apple account): click Done, then System Settings → Privacy & Security → **Open Anyway**. Details in the README.
 3. Click the keyboard icon in the menu bar. HacKey asks for one permission: **Accessibility**.
 
 Needs macOS 13 or later. Shortcuts: Click mode ⇧⌘K, Scroll mode ⇧⌘J. Change everything from the menu-bar panel.
