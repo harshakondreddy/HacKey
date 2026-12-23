@@ -1,8 +1,8 @@
 #!/bin/bash
 # Local end-to-end test. Runs as its own app, so the permission goes to
 # .build/HackeyE2E.app instead of the terminal. Sends real keystrokes.
-# shortcut: ad-hoc signed, so a rebuild with code changes needs the permission again;
-# sign with a real identity when that gets annoying.
+# Signed with HACKEY_SIGN_IDENTITY (default "HacKey Local Signing", see scripts/build-app.sh) when that
+# certificate exists, so the permission survives rebuilds; otherwise ad-hoc, which needs it again each time.
 set -euo pipefail
 cd "$(dirname "$0")/.."
 swift build
@@ -20,8 +20,10 @@ cat > "$app/Contents/Info.plist" <<'PLIST'
 <key>CFBundlePackageType</key><string>APPL</string>
 </dict></plist>
 PLIST
-codesign --force --sign - "$app/Contents/MacOS/Hackey"
-codesign --force --sign - "$app"
+identity="${HACKEY_SIGN_IDENTITY:-HacKey Local Signing}"
+security find-identity -p codesigning | grep -q "\"$identity\"" || identity="-"
+codesign --force --sign "$identity" "$app/Contents/MacOS/Hackey"
+codesign --force --sign "$identity" "$app"
 # Not in the repo: macOS may block an app launched by `open` from writing to ~/Downloads.
 log="$(mktemp -t hackey-e2e)"
 open -n -W --stdout "$log" --stderr "$log" "$app" --args "$app/Contents/MacOS/Hackey" || true

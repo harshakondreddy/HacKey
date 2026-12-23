@@ -10,6 +10,10 @@ HacKey is a local-first macOS keyboard navigation tool inspired by Vimium and Ho
 - Xcode Command Line Tools for building and testing with Swift.
 - Accessibility permission for the built `Hackey` executable.
 
+## Install as an app
+
+Run `scripts/build-app.sh`, then drag `build/HacKey.app` to Applications. It lives in the menu bar (keyboard icon) and asks only for **Accessibility**. **Settings…** in the icon's menu lets you record your own shortcuts, turn name search on or off, keep Click mode active after each click, set scroll speed and label count, and open HacKey at login. `scripts/build-app.sh` signs with a certificate named "HacKey Local Signing" if you have one (so the Accessibility grant survives rebuilds), otherwise ad-hoc. Ad-hoc signed builds lose the Accessibility grant on rebuild; set `HACKEY_SIGN_IDENTITY` to a code-signing certificate to keep it.
+
 ## Build and Run
 
 1. Download or clone this repository.
@@ -60,8 +64,11 @@ These shortcuts use two modifiers to reduce conflicts with ordinary typing. They
 
 Activate Click mode over an application window. HacKey displays short labels over the actionable elements it finds.
 
-- **Search:** Type letters, numbers, spaces, or `_ - . /` to search visible target text. Matching is case-insensitive, ranked by exact match, prefix, then substring. Press `Return` to click the focused result.
-- **Direct label selection:** Hold `Option` while typing the badge letters. For a `dt` badge, use `Option+D`, then `Option+T`. The target is clicked without pressing Return.
+- **Search:** Type letters, numbers, spaces, or `_ - . /` to search visible target text. Matching is case-insensitive and fuzzy, ranked by exact match, prefix, word start, substring, initials, then close letters. Press `Return` to click the focused result; a `Return` pressed before the scan finishes is remembered.
+- **Badge letters:** typing a badge's letters (for a `dt` badge, type `d`, `t`) selects that element first; press `Return` to click it. Holding `Option` while typing clicks as soon as the label is complete.
+- **Fuzzy names:** `dwnl` finds `Downloads`, `ss` finds `System Settings`. Turn **Search by name** off in Settings for keystroke-only use: only badge letters are read and a complete label clicks at once.
+- **Stay active:** with **Stay active after a click** on, Click mode re-scans after each click and continues until `Escape`.
+- **Whole screen:** besides the frontmost window, the app's menu bar, every app's menu-bar icons and (if not auto-hidden) the Dock get badges.
 - **Cycle targets:** Use `Tab` to move forward or `Ctrl+Y` to move backward.
 - **Left-click:** `Return`.
 - **Right-click:** `Shift+Return`.
@@ -123,7 +130,7 @@ Shortcut settings contain `key`, `keyCode`, and `modifiers`. Supported modifier 
 
 - Labels may overlap in dense interfaces. Confirm the focused target before activating it.
 - Accessibility coverage depends on the application's framework and implementation. Some Electron and custom-drawn interfaces may expose fewer actionable elements.
-- Shortcut remapping currently requires editing `settings.json`; an in-app remapping interface is not available.
+- Menu bar items and open menus are not scanned yet.
 - Generated input can trigger real application actions. Use care around destructive controls and permission dialogs.
 
 ## Development Notes

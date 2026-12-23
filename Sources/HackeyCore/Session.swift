@@ -7,6 +7,9 @@ public enum ClickKind: Sendable, Equatable {
 }
 
 public struct Item: Sendable, Equatable {
+    /// Role given to a name field that supports AXOpen (a Finder file name): it needs a double-click.
+    public static let openableName = "AXOpenableName"
+
     public let title: String
     public let role: String
     public let label: String
@@ -21,6 +24,8 @@ public struct Item: Sendable, Equatable {
 public enum Effect: Sendable, Equatable {
     /// Scan the frontmost window, then call `Session.load`.
     case scan(Mode)
+    /// Scan again shortly (the app needs a moment to react to the click); used by continuous mode.
+    case rescan(Mode)
     case render
     case hide
     case click(index: Int, kind: ClickKind)
@@ -50,6 +55,10 @@ public struct Session: Sendable {
     public private(set) var query = ""
     public private(set) var labelBuffer = ""
     private var focus = 0
+    /// False from activation until the scan results arrive.
+    private var loaded = false
+    /// A Return pressed before the scan finished; performed as soon as results arrive.
+    private var pendingReturn: Modifiers?
 
     public init(settings: Settings = Settings()) {
         self.settings = settings
@@ -88,7 +97,17 @@ public struct Session: Sendable {
     public mutating func load(_ newItems: [Item]) -> [Effect] {
         guard mode != .idle else { return [] }
         items = newItems
+        loaded = true
         applyQuery()
+        if mode == .click, let modifiers = pendingReturn {
+            pendingReturn = nil
+            if let index = focusedIndex { return click(index, modifiers: modifiers).effects }
+        }
+        pendingReturn = nil
+        if mode == .click, settings.labelsOnlyMode, !query.isEmpty,
+           let index = items.firstIndex(where: { $0.label == query.lowercased() }) {
+            return click(index, modifiers: []).effects
+        }
         if mode == .scroll, let index = focusedIndex {
             return [.focusScrollArea(index: index), .render]
         }
@@ -98,6 +117,8 @@ public struct Session: Sendable {
     @discardableResult
     public mutating func deactivate() -> [Effect] {
         let wasActive = mode != .idle
+        loaded = false
+        pendingReturn = nil
         mode = .idle
         items = []
         visible = []
@@ -138,6 +159,8 @@ public struct Session: Sendable {
 
         switch press.keyCode {
         case KeyCode.returnKey, KeyCode.keypadEnter:
+            // Scan still running: remember the Return instead of dropping it.
+            if !loaded { pendingReturn = press.modifiers; return Response(consumed: true) }
             guard let index = focusedIndex else { return Response(consumed: true) }
             return click(index, modifiers: press.modifiers)
         case KeyCode.delete:
@@ -167,10 +190,17 @@ public struct Session: Sendable {
         }
 
         labelBuffer = ""
-        let isQueryCharacter = character.isLetter || character.isNumber || " _-./".contains(character)
-        guard !settings.labelsOnlyMode, isQueryCharacter else { return Response(consumed: true) }
+        // Labels are letters only, so labels-only mode ignores everything else.
+        let isQueryCharacter = settings.labelsOnlyMode
+            ? character.isLetter
+            : character.isLetter || character.isNumber || " _-./".contains(character)
+        guard isQueryCharacter else { return Response(consumed: true) }
         query.append(character)
         applyQuery()
+        // Keystroke-only: a complete label clicks at once, no Return needed.
+        if settings.labelsOnlyMode, loaded, let index = items.firstIndex(where: { $0.label == query.lowercased() }) {
+            return click(index, modifiers: press.modifiers)
+        }
         return Response(consumed: true, effects: [.render])
     }
 
@@ -201,12 +231,18 @@ public struct Session: Sendable {
             kind = .right
         } else if modifiers.contains(.command) {
             kind = .command
-        } else if items[index].role == "AXGroup" {
+        } else if items[index].role == "AXGroup" || items[index].role == Item.openableName {
             kind = .double
         } else {
             kind = .left
         }
         // Click before hiding: the click effect needs the current targets.
+        if settings.continuousMode, mode == .click {
+            let current = mode
+            let hidden = deactivate()
+            mode = current
+            return Response(consumed: true, effects: [.click(index: index, kind: kind)] + hidden + [.rescan(current)])
+        }
         return Response(consumed: true, effects: [.click(index: index, kind: kind)] + deactivate())
     }
 
@@ -224,16 +260,24 @@ public struct Session: Sendable {
     private mutating func applyQuery() {
         focus = 0
         let needle = query.lowercased()
-        guard !needle.isEmpty, !settings.labelsOnlyMode else {
+        guard !needle.isEmpty else {
             visible = Array(items.indices)
             return
         }
-        var ranked: [(rank: Int, index: Int)] = []
+        // Typing a badge's letters picks that element first (as in Shortcat); names come next;
+        // elements whose badge merely starts with the typed letters stay visible, last.
+        var ranked: [(rank: Int, length: Int, index: Int)] = []
         for (index, item) in items.enumerated() {
-            let title = item.title.lowercased()
-            guard title.contains(needle) else { continue }
-            ranked.append((title == needle ? 0 : title.hasPrefix(needle) ? 1 : 2, index))
+            let label = item.label.lowercased()
+            if label == needle {
+                ranked.append((-1, 0, index))
+            } else if !settings.labelsOnlyMode, let rank = Fuzzy.rank(title: item.title, needle: needle) {
+                ranked.append((rank, item.title.count, index))
+            } else if label.hasPrefix(needle) {
+                ranked.append((6, 0, index))
+            }
         }
-        visible = ranked.sorted { ($0.rank, $0.index) < ($1.rank, $1.index) }.map(\.index)
+        // Closer matches first; among equals the shorter name, then reading order.
+        visible = ranked.sorted { ($0.rank, $0.length, $0.index) < ($1.rank, $1.length, $1.index) }.map(\.index)
     }
 }

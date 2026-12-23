@@ -1,12 +1,14 @@
 import AppKit
 import Foundation
 import HackeyCore
+import SwiftUI
 
 @MainActor
-final class AppDelegate: NSObject, NSApplicationDelegate {
+final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSWindowDelegate {
     private let coordinator = HackeyCoordinator()
     private let instanceGuard = SingleInstanceGuard()
     private var statusItem: NSStatusItem?
+    private var settingsWindow: NSWindow?
 
     func applicationDidFinishLaunching(_ notification: Notification) {
         guard instanceGuard.acquire() else {
@@ -17,33 +19,65 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
         coordinator.start()
         installMenuBarItem()
+        // First run without permission: show what is needed instead of leaving a silent icon.
+        if !coordinator.isTrusted { showSettings() }
     }
 
     private func installMenuBarItem() {
-        statusItem = NSStatusBar.system.statusItem(withLength: NSStatusItem.variableLength)
-        statusItem?.button?.title = "Hackey"
+        statusItem = NSStatusBar.system.statusItem(withLength: NSStatusItem.squareLength)
+        let image = NSImage(systemSymbolName: "keyboard", accessibilityDescription: "HacKey")
+        image?.isTemplate = true
+        statusItem?.button?.image = image
 
         let menu = NSMenu()
-        menu.addItem(NSMenuItem(title: "Activate Click Mode", action: #selector(activateClickMode), keyEquivalent: ""))
-        menu.addItem(NSMenuItem(title: "Activate Scroll Mode", action: #selector(activateScrollMode), keyEquivalent: ""))
-        menu.addItem(NSMenuItem(title: "Show Diagnostics", action: #selector(showDiagnostics), keyEquivalent: ""))
-        menu.addItem(NSMenuItem(title: "Run System Coverage Audit", action: #selector(runSystemCoverageAudit), keyEquivalent: ""))
-        menu.addItem(NSMenuItem.separator())
-        menu.addItem(NSMenuItem(title: "Toggle Labels-only Mode", action: #selector(toggleLabelsOnly), keyEquivalent: ""))
-        menu.addItem(NSMenuItem(title: "Ignore/Un-ignore Current App", action: #selector(toggleIgnoreCurrentApp), keyEquivalent: ""))
-        menu.addItem(NSMenuItem.separator())
-        menu.addItem(NSMenuItem(title: "Reload Settings", action: #selector(reloadSettings), keyEquivalent: ""))
-        menu.addItem(NSMenuItem(title: "Reveal Settings File in Finder", action: #selector(revealSettingsFile), keyEquivalent: ""))
-        menu.addItem(NSMenuItem.separator())
-        menu.addItem(NSMenuItem(title: "Quit Hackey", action: #selector(quit), keyEquivalent: "q"))
-
-        menu.items.forEach { $0.target = self }
+        menu.delegate = self
         statusItem?.menu = menu
     }
 
+    /// Rebuilt on every open so the shortcuts shown are the current ones.
+    func menuNeedsUpdate(_ menu: NSMenu) {
+        let settings = coordinator.settings
+        menu.removeAllItems()
+        func add(_ title: String, _ action: Selector, to menu: NSMenu, key: String = "") {
+            let item = NSMenuItem(title: title, action: action, keyEquivalent: key)
+            item.target = self
+            menu.addItem(item)
+        }
+        add("Click Mode    \(settings.clickPrimary.display)", #selector(activateClickMode), to: menu)
+        add("Scroll Mode    \(settings.scroll.display)", #selector(activateScrollMode), to: menu)
+        menu.addItem(.separator())
+        add("Settings…", #selector(showSettings), to: menu, key: ",")
+        add("Ignore / Un-ignore Current App", #selector(toggleIgnoreCurrentApp), to: menu)
+        let advanced = NSMenu()
+        add("Show Diagnostics", #selector(showDiagnostics), to: advanced)
+        add("Run System Coverage Audit", #selector(runSystemCoverageAudit), to: advanced)
+        add("Reload Settings File", #selector(reloadSettings), to: advanced)
+        add("Reveal Settings File in Finder", #selector(revealSettingsFile), to: advanced)
+        let advancedItem = NSMenuItem(title: "Advanced", action: nil, keyEquivalent: "")
+        advancedItem.submenu = advanced
+        menu.addItem(advancedItem)
+        menu.addItem(.separator())
+        add("Quit HacKey", #selector(quit), to: menu, key: "q")
+    }
+
     @objc
-    private func toggleLabelsOnly() {
-        coordinator.toggleLabelsOnly()
+    private func showSettings() {
+        if settingsWindow == nil {
+            let window = NSWindow(contentViewController: NSHostingController(rootView: SettingsView(model: SettingsModel(coordinator: coordinator))))
+            window.title = "HacKey Settings"
+            window.styleMask = [.titled, .closable]
+            window.delegate = self
+            window.isReleasedWhenClosed = false
+            window.center()
+            settingsWindow = window
+        }
+        // An accessory app is never active by itself; without this the window opens behind others.
+        NSApp.activate(ignoringOtherApps: true)
+        settingsWindow?.makeKeyAndOrderFront(nil)
+    }
+
+    func windowWillClose(_ notification: Notification) {
+        coordinator.isRecordingShortcut = false
     }
 
     @objc

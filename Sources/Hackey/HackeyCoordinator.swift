@@ -28,6 +28,11 @@ final class HackeyCoordinator {
         session.settings = SettingsFile.load(from: settingsURL)
         permissions.ensurePermission()
         hotkeys.start()
+        scanner.refreshScreens()
+        if let app = NSWorkspace.shared.frontmostApplication, permissions.isTrusted(for: nil) {
+            let scanner = scanner
+            DispatchQueue.global(qos: .utility).async { scanner.warmUp(frontmost: app) }
+        }
 
         NSWorkspace.shared.notificationCenter.addObserver(
             forName: NSWorkspace.didActivateApplicationNotification, object: nil, queue: .main
@@ -39,6 +44,19 @@ final class HackeyCoordinator {
     var settingsFilePath: String {
         settingsURL.path
     }
+
+    var settings: Settings { session.settings }
+
+    /// True while a shortcut is being recorded: activation shortcuts must not fire then.
+    var isRecordingShortcut = false
+
+    func update(_ settings: Settings) {
+        cancel()
+        session.settings = settings
+        SettingsFile.save(settings, to: settingsURL)
+    }
+
+    var isTrusted: Bool { permissions.isTrusted(for: nil) }
 
     func reloadSettingsFromDisk() {
         cancel()
@@ -100,10 +118,31 @@ final class HackeyCoordinator {
         }
     }
 
-    private func handle(_ press: KeyPress) -> Bool {
+    /// When the current mode began; used to forgive still-held activation modifiers.
+    private var activatedAt = DispatchTime.now()
+
+    private func handle(_ original: KeyPress) -> Bool {
+        if isRecordingShortcut { return false }
+        var press = original
+        // Right after ⌘⇧K people are usually still holding ⌘⇧ when they start typing, which
+        // would read as ⌘⇧S and exit the mode. For a moment, ignore those held modifiers.
+        let settings = session.settings
+        let isActivationKey = [settings.clickPrimary, settings.clickSecondary, settings.scroll].contains { $0.matches(original) }
+        let heldSince = DispatchTime.now().uptimeNanoseconds - activatedAt.uptimeNanoseconds
+        if session.mode != .idle, !isActivationKey, heldSince < 900_000_000 {
+            let held = settings.clickPrimary.modifiers.union(settings.clickSecondary.modifiers).union(settings.scroll.modifiers)
+            // Return with ⌘ is still a command-click, and Option picks labels, so only the activation set is dropped.
+            let isCommandReturn = original.modifiers == .command && original.keyCode == KeyCode.returnKey
+            if !isCommandReturn {
+                press = KeyPress(key: original.key, keyCode: original.keyCode, modifiers: original.modifiers.subtracting(held.subtracting(.option)), isRepeat: original.isRepeat)
+            }
+        }
         // Copied first: the check runs while `session` is being mutated.
         let ignored = session.settings.ignoredBundleIDs
         let response = session.handle(press, canActivate: canActivate(ignoring: ignored))
+        if session.mode != .idle || response.consumed {
+            print("[Hackey] key '\(press.key)' code \(press.keyCode) -> consumed \(response.consumed), \(response.effects), mode \(session.mode), query '\(session.query)', visible \(session.visible.count)")
+        }
         apply(response.effects)
         return response.consumed
     }
@@ -114,6 +153,10 @@ final class HackeyCoordinator {
 
     private func canActivate(ignoring ignored: Set<String>) -> Bool {
         let bundleID = NSWorkspace.shared.frontmostApplication?.bundleIdentifier
+        // Our own Settings window would scan itself and swallow what is typed into it.
+        guard bundleID == nil || bundleID != Bundle.main.bundleIdentifier else {
+            return false
+        }
         guard permissions.isTrusted(for: bundleID) else {
             return false
         }
@@ -124,10 +167,16 @@ final class HackeyCoordinator {
         for effect in effects {
             switch effect {
             case .scan(let mode):
+                activatedAt = .now()
                 generation += 1
                 let requested = generation
-                // Scanning is slow; return from the event tap callback first.
+                // Scanning is slow: return from the event tap callback, and keep the main thread free.
                 DispatchQueue.main.async { self.scan(mode, generation: requested) }
+            case .rescan(let mode):
+                generation += 1
+                let requested = generation
+                // Give the clicked app a moment to react before looking at it again.
+                DispatchQueue.main.asyncAfter(deadline: .now() + 0.3) { self.scan(mode, generation: requested) }
             case .render:
                 render()
             case .hide:
@@ -152,25 +201,35 @@ final class HackeyCoordinator {
             return
         }
 
+        scanner.refreshScreens()
+        let scanner = scanner
+        let maxTargets = session.settings.maxTargets
         let start = DispatchTime.now()
-        if mode == .scroll {
-            targets = scanner.scanScrollAreas()
-        } else {
-            targets = scanClickTargets()
-            if targets.isEmpty {
-                // Attributes can be briefly empty right after an app switch.
-                Thread.sleep(forTimeInterval: 0.07)
-                targets = scanClickTargets()
+        // The scan makes thousands of IPC calls; on the main thread it would freeze the keyboard tap.
+        DispatchQueue.global(qos: .userInteractive).async {
+            var targets: [HintTarget]
+            if mode == .scroll {
+                targets = scanner.scanScrollAreas()
+            } else {
+                targets = scanner.scanClickableTargetsResult(maxCount: maxTargets, intensity: .fast).targets
+                if targets.isEmpty {
+                    // Attributes can be briefly empty right after an app switch.
+                    Thread.sleep(forTimeInterval: 0.07)
+                    targets = scanner.scanClickableTargetsResult(maxCount: maxTargets, intensity: .fast).targets
+                }
+            }
+            let found = targets
+            DispatchQueue.main.async {
+                MainActor.assumeIsolated {
+                    // Superseded by a newer scan, or the mode ended while scanning.
+                    guard requested == self.generation, self.session.mode == mode else { return }
+                    let elapsed = (DispatchTime.now().uptimeNanoseconds - start.uptimeNanoseconds) / 1_000_000
+                    print("[Hackey] \(mode) scan took \(elapsed)ms, found \(found.count) targets")
+                    self.targets = found
+                    self.apply(self.session.load(found.map { Item(title: $0.title, role: $0.role, label: $0.label) }))
+                }
             }
         }
-        let elapsed = (DispatchTime.now().uptimeNanoseconds - start.uptimeNanoseconds) / 1_000_000
-        print("[Hackey] \(mode) scan took \(elapsed)ms, found \(targets.count) targets")
-
-        apply(session.load(targets.map { Item(title: $0.title, role: $0.role, label: $0.label) }))
-    }
-
-    private func scanClickTargets() -> [HintTarget] {
-        scanner.scanClickableTargetsResult(maxCount: session.settings.maxTargets, intensity: .fast).targets
     }
 
     private func render() {
@@ -180,6 +239,13 @@ final class HackeyCoordinator {
     }
 
     private func click(_ target: HintTarget, kind: ClickKind) {
+        print("[Hackey] click \(kind) label '\(target.label)' \(target.role) '\(target.title.prefix(40))' at \(Int(target.point.x)),\(Int(target.point.y))")
+        // The label belongs to this exact element, so use its own action when it has one.
+        switch kind {
+        case .left where scanner.perform(kAXPressAction as String, on: target.axElement): return
+        case .double where scanner.perform("AXOpen", on: target.axElement): return
+        default: break
+        }
         // The page may have moved since the scan.
         let point = scanner.currentPoint(for: target.axElement) ?? target.point
         switch kind {

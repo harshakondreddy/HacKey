@@ -1,12 +1,51 @@
 import AppKit
+import ApplicationServices
+import Dispatch
 
 @main
 final class Hackey {
     static func main() {
+        // Line-buffered, so a redirected log shows events as they happen.
+        setvbuf(stdout, nil, _IOLBF, 0)
         let app = NSApplication.shared
+        // Debug aid: print what a scan finds in the frontmost app, then exit.
+        if CommandLine.arguments.contains("--dump-targets") {
+            AXUIElementSetMessagingTimeout(AXUIElementCreateSystemWide(), 0.25)
+            print("front app: \(NSWorkspace.shared.frontmostApplication?.localizedName ?? "?")")
+            let scanner = AXElementScanner()
+            scanner.refreshScreens()
+            let start = DispatchTime.now()
+            let targets = scanner.scanClickableTargetsResult(maxCount: 676).targets
+            let ms = (DispatchTime.now().uptimeNanoseconds - start.uptimeNanoseconds) / 1_000_000
+            for t in targets {
+                let f = t.elementFrame.map { "\(Int($0.minX)),\(Int($0.minY)) \(Int($0.width))x\(Int($0.height))" } ?? "-"
+                print("\(t.label)\t\(t.role)\t'\(t.title.prefix(28))'\t[\(f)]\t\(hitCheck(t))")
+            }
+            print("\(targets.count) targets, \(scanner.nodesRead) nodes, \(ms)ms")
+            return
+        }
         let delegate = AppDelegate()
         app.setActivationPolicy(.accessory)
         app.delegate = delegate
         app.run()
     }
+}
+
+/// Where would a click at the target's point land? "ok" when that is the target or inside it.
+private func hitCheck(_ target: HintTarget) -> String {
+    var hit: AXUIElement?
+    guard AXUIElementCopyElementAtPosition(AXUIElementCreateSystemWide(), Float(target.point.x), Float(target.point.y), &hit) == .success,
+          var node = hit else { return "no-hit" }
+    func text(_ e: AXUIElement, _ k: String) -> String {
+        var r: CFTypeRef?
+        return AXUIElementCopyAttributeValue(e, k as CFString, &r) == .success ? (r as? String ?? "") : ""
+    }
+    let landed = "\(text(node, "AXRole")) '\(text(node, "AXTitle").prefix(18))'"
+    for _ in 0..<8 {
+        if CFEqual(node, target.axElement) { return "ok" }
+        var parent: CFTypeRef?
+        guard AXUIElementCopyAttributeValue(node, "AXParent" as CFString, &parent) == .success, let up = parent else { break }
+        node = up as! AXUIElement
+    }
+    return "MISMATCH -> \(landed)"
 }

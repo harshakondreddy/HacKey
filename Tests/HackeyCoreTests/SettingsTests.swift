@@ -15,6 +15,7 @@ private func temporaryFile() throws -> URL {
 @Test func roundTrip() throws {
     var settings = Settings()
     settings.scrollSpeed = 90
+    settings.continuousMode = true
     settings.ignoredBundleIDs = ["a.b"]
     let data = try JSONEncoder().encode(settings)
     #expect(try JSONDecoder().decode(Settings.self, from: data) == settings)
@@ -51,4 +52,9 @@ func numbersAreClamped(input: Int, targets: Int, speed: Int) throws {
     #expect(SettingsFile.load(from: url) == Settings())
     let backup = try String(contentsOf: url.appendingPathExtension("invalid"), encoding: .utf8)
     #expect(backup == "{ broken")
+}
+
+@Test func comboDisplay() {
+    #expect(Settings().clickPrimary.display == "⇧⌘K")
+    #expect(KeyCombo(keyCode: 49, modifiers: [.control, .option]).display == "⌃⌥Space")
 }

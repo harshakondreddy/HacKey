@@ -14,6 +14,9 @@ import Foundation
 /// the click behaves exactly like a human physically clicking that pixel, which is
 /// unambiguous and independent of the app's internal AX action wiring.
 final class InteractionPerformer {
+    /// Stamped on our own mouse events so the keyboard tap can tell them from the user's.
+    static let marker: Int64 = 0x4B455948
+
     func moveMouse(to point: CGPoint) {
         let move = CGEvent(mouseEventSource: nil, mouseType: .mouseMoved, mouseCursorPosition: point, mouseButton: .left)
         move?.post(tap: .cghidEventTap)
@@ -62,6 +65,8 @@ final class InteractionPerformer {
             return
         }
 
+        down.setIntegerValueField(.eventSourceUserData, value: Self.marker)
+        up.setIntegerValueField(.eventSourceUserData, value: Self.marker)
         down.flags = flags
         up.flags = flags
         down.setIntegerValueField(.mouseEventClickState, value: clickCount)

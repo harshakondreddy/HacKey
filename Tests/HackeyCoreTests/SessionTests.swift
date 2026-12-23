@@ -138,13 +138,38 @@ func systemShortcutsExitAndPassThrough(press: KeyPress) {
     #expect(session.mode == .idle)
 }
 
-@Test func labelsOnlyModeIgnoresSearch() {
+@Test func keystrokeOnlyModeIgnoresNamesAndClicksAtOnce() {
     var session = Session()
     session.settings.labelsOnlyMode = true
     _ = session.handle(clickKey)
-    _ = session.load([Item(title: "Save", role: "AXButton", label: "a")])
-    #expect(session.handle(type("z")) == Response(consumed: true))
-    #expect(session.visible == [0])
+    _ = session.load([Item(title: "Save", role: "AXButton", label: "a"), Item(title: "Open", role: "AXButton", label: "b")])
+    // "s" would match the name "Save", but names are off; no label starts with "s".
+    #expect(session.handle(type("s")).effects == [.render])
+    #expect(session.visible.isEmpty)
+    _ = session.handle(KeyPress(key: "\u{7f}", keyCode: KeyCode.delete))
+    #expect(session.handle(type("b")).effects == [.click(index: 1, kind: .left), .hide])
+}
+
+@Test func keystrokeOnlyLabelTypedDuringScanClicksWhenResultsArrive() {
+    var session = Session()
+    session.settings.labelsOnlyMode = true
+    _ = session.handle(clickKey)
+    _ = session.handle(type("b"))
+    let effects = session.load([Item(title: "Save", role: "AXButton", label: "a"), Item(title: "Open", role: "AXButton", label: "b")])
+    #expect(effects.first == .click(index: 1, kind: .left))
+}
+
+@Test func continuousModeStaysActiveAndRescans() {
+    var session = clicking(["Save", "Open"])
+    session.settings.continuousMode = true
+    for key in "open" { _ = session.handle(type(String(key))) }
+    let response = session.handle(enter)
+    #expect(response.effects == [.click(index: 1, kind: .left), .hide, .rescan(.click)])
+    #expect(session.mode == .click)
+    #expect(session.query.isEmpty)
+    // Esc is the way out.
+    #expect(session.handle(esc).effects == [.hide])
+    #expect(session.mode == .idle)
 }
 
 @Test(arguments: zip(["h", "j", "k", "l"], [(42, 0), (0, -42), (0, 42), (-42, 0)]))
@@ -158,4 +183,33 @@ func scrollDirections(key: String, delta: (Int, Int)) {
     #expect(session.handle(type("2")).effects == [.focusScrollArea(index: 2), .render])
     #expect(session.handle(type("7")) == Response(consumed: true))
     #expect(session.focusedIndex == 2)
+}
+
+@Test func finderNameFieldOpensWithDoubleClick() {
+    var session = Session()
+    _ = session.activate(.click)
+    _ = session.load([Item(title: "Apps.app", role: Item.openableName, label: "a")])
+    let response = session.handle(KeyPress(key: "\r", keyCode: KeyCode.returnKey))
+    #expect(response.effects.first == .click(index: 0, kind: .double))
+}
+
+@Test func returnPressedBeforeScanFinishesStillClicks() {
+    var session = Session()
+    _ = session.activate(.click)
+    for key in "ab" { _ = session.handle(KeyPress(key: String(key), keyCode: 0)) }
+    _ = session.handle(KeyPress(key: "\r", keyCode: KeyCode.returnKey))
+    let effects = session.load([Item(title: "zzz", role: "AXButton", label: "a"), Item(title: "abc", role: "AXButton", label: "b")])
+    #expect(effects.first == .click(index: 1, kind: .left))
+}
+
+@Test func typingABadgeLabelSelectsThatElement() {
+    var session = Session()
+    _ = session.activate(.click)
+    _ = session.load([
+        Item(title: "Du Not Match Me", role: "AXButton", label: "aa"),
+        Item(title: "New Tab", role: "AXRadioButton", label: "du"),
+    ])
+    for key in "du" { _ = session.handle(KeyPress(key: String(key), keyCode: 0)) }
+    // The element labelled "du" is first even though another title matches "du" as a name.
+    #expect(session.focusedIndex == 1)
 }

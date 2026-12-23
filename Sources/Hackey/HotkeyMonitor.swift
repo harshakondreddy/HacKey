@@ -75,6 +75,8 @@ final class HotkeyMonitor: @unchecked Sendable {
             }
             return false
         case .leftMouseDown, .rightMouseDown:
+            // Our own synthetic click must not end the mode (continuous mode keeps going).
+            if event.getIntegerValueField(.eventSourceUserData) == InteractionPerformer.marker { return false }
             let handler = onMouseDown
             MainActor.assumeIsolated { handler() }
             return false

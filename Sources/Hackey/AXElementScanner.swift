@@ -1,5 +1,5 @@
 import AppKit
-import ApplicationServices
+@preconcurrency import ApplicationServices
 import CoreGraphics
 import Dispatch
 import Foundation
@@ -15,7 +15,83 @@ struct ClickScanResult {
     let focusedFrame: CGRect?
 }
 
-final class AXElementScanner {
+/// Used from one background scan at a time; `quartzScreens` is refreshed on the main thread first.
+final class AXElementScanner: @unchecked Sendable {
+    /// Screen frames in top-left coordinates. NSScreen is main-thread only, so it is read there.
+    var quartzScreens: [CGRect] = []
+    /// Nodes read by the last scan; printed by --dump-targets.
+    var nodesRead = 0
+    private let countLock = NSLock()
+
+    /// Running apps that may own a menu-bar icon, and the Dock. Read on the main thread with the screens.
+    var systemPIDs: [pid_t] = []
+    var dockPID: pid_t?
+    /// Processes that had no menu-bar icons when last asked. shortcut: an app that adds an icon later is missed until it relaunches.
+    private var noStatusIcons: Set<pid_t> = []
+
+    /// Fills the cache above off the critical path, so the first real scan is as fast as later ones.
+    func warmUp(frontmost app: NSRunningApplication) {
+        _ = systemTargets(frontmost: app)
+    }
+
+    func refreshScreens() {
+        let apps = NSWorkspace.shared.runningApplications
+        systemPIDs = apps.filter { $0.activationPolicy != .prohibited || $0.bundleIdentifier == "com.apple.controlcenter" }
+            .map(\.processIdentifier)
+        dockPID = apps.first { $0.bundleIdentifier == "com.apple.dock" }?.processIdentifier
+        let primaryHeight = NSScreen.screens.first?.frame.height ?? 0
+        quartzScreens = NSScreen.screens.map { Geometry.quartzRect(fromCocoa: $0.frame, primaryHeight: primaryHeight) }
+    }
+
+    /// Everything one traversal step needs, read in a single IPC round trip instead of ~12.
+    typealias RawTarget = (AXUIElement, CGPoint, String, String, CGRect?)
+
+    private struct Node {
+        var role: String?
+        var rect: CGRect?
+        var title = ""
+        var children: [AXUIElement] = []
+    }
+
+    private static let nodeKeys: [String] = [
+        kAXRoleAttribute, kAXPositionAttribute, kAXSizeAttribute,
+        kAXTitleAttribute, kAXDescriptionAttribute, kAXValueAttribute,
+        kAXChildrenAttribute, "AXVisibleChildren", "AXContents", "AXRows", "AXSelectedChildren", "AXTabs",
+    ]
+    /// Long lists expose thousands of rows; their visible rows are all that can be clicked.
+    private let virtualizedRoles: Set<String> = ["AXTable", "AXOutline", "AXList", "AXBrowser"]
+
+    private func readNode(_ element: AXUIElement) -> Node? {
+        var raw: CFArray?
+        guard AXUIElementCopyMultipleAttributeValues(element, Self.nodeKeys as CFArray, [], &raw) == .success,
+              let values = raw as? [AnyObject], values.count == Self.nodeKeys.count else {
+            return nil
+        }
+        func axValue(_ index: Int) -> AXValue? {
+            let value = values[index]
+            return CFGetTypeID(value) == AXValueGetTypeID() ? (value as! AXValue) : nil
+        }
+        var node = Node()
+        node.role = normalizeRole(values[0] as? String)
+        var origin = CGPoint.zero, size = CGSize.zero
+        if let position = axValue(1), let dimensions = axValue(2),
+           AXValueGetType(position) == .cgPoint, AXValueGetValue(position, .cgPoint, &origin),
+           AXValueGetType(dimensions) == .cgSize, AXValueGetValue(dimensions, .cgSize, &size) {
+            node.rect = CGRect(origin: origin, size: size)
+        }
+        node.title = [3, 4, 5].lazy.compactMap { values[$0] as? String }.first { !$0.isEmpty } ?? ""
+
+        func elements(_ index: Int) -> [AXUIElement] { values[index] as? [AXUIElement] ?? [] }
+        let visible = elements(7)
+        if let role = node.role, virtualizedRoles.contains(role), !visible.isEmpty {
+            node.children = visible
+        } else {
+            var seen = Set<CFHashCode>()
+            node.children = (6..<values.count).flatMap(elements).filter { seen.insert(CFHash($0)).inserted }
+        }
+        return node
+    }
+
     private let childAttributeKeys: [String] = [
         kAXChildrenAttribute as String,
         "AXVisibleChildren",
@@ -37,6 +113,15 @@ final class AXElementScanner {
         "AXWebArea",
         "AXGroup",
         "AXUnknown"
+    ]
+
+    /// Roles that are clickable even when the app under-reports AXPress. AXRow and
+    /// AXDisclosureTriangle matter most: Finder, Mail and Xcode lists are built from them.
+    /// AXCell is excluded: it sits on top of its row and would stack a second badge.
+    private let clickableByRole: Set<String> = [
+        "AXButton", "AXLink", "AXCheckBox", "AXRadioButton", "AXPopUpButton", "AXComboBox",
+        "AXMenuItem", "AXTab", "AXRow", "AXDisclosureTriangle",
+        "AXTextField", "AXMenuButton", "AXSlider", "AXIncrementor", "AXColorWell", "AXSegmentedControl",
     ]
 
     private let searchPredicatePreferredBundles: Set<String> = [
@@ -61,6 +146,13 @@ final class AXElementScanner {
     /// content loading, a hover/expand animation, even just typing a longer search
     /// query while looking at the results) and a stale point silently clicks
     /// whatever now happens to sit at that old pixel instead of the intended element.
+    /// Runs the element's own action when it has one. That cannot land on a neighbour the way a
+    /// click at the element's centre can (overlapping views, wrapped links, stale layout).
+    func perform(_ action: String, on element: AXUIElement) -> Bool {
+        copyActionNames(element).contains(action)
+            && AXUIElementPerformAction(element, action as CFString) == .success
+    }
+
     func currentPoint(for element: AXUIElement) -> CGPoint? {
         centerPoint(of: element)
     }
@@ -77,6 +169,7 @@ final class AXElementScanner {
     }
 
     func scanClickableTargetsResult(for app: NSRunningApplication, maxCount: Int, intensity: ScanIntensity = .fast) -> ClickScanResult {
+        noteChromium(app)
         let bundleID = app.bundleIdentifier ?? ""
         let preferSearchPredicate = shouldUseSearchPredicateFallback(bundleID: bundleID)
         let includeDiscoveredAttributes = intensity == .full
@@ -129,8 +222,9 @@ final class AXElementScanner {
             focusedFrame = cgWindowFrame(for: app.processIdentifier)
         }
 
+        // No window (a Dock-only or window-less app): the menu bar and Dock are still reachable.
         guard focusedFrame != nil else {
-            return ClickScanResult(targets: [], focusedFrame: nil)
+            return ClickScanResult(targets: label(systemTargets(frontmost: app)), focusedFrame: nil)
         }
 
         var rawTargets: [(AXUIElement, CGPoint, String, String, CGRect?)] = []
@@ -142,6 +236,7 @@ final class AXElementScanner {
         for root in roots {
             scanChildren(
                 root,
+                parentRole: nil,
                 depth: 0,
                 maxDepth: maxDepth,
                 rawTargets: &rawTargets,
@@ -157,19 +252,71 @@ final class AXElementScanner {
         }
 
         let deduped = dedupe(rawTargets)
-        let filtered = filterByFocusedWindowIfAvailable(deduped, focusedFrame: focusedFrame)
+        let kept = Geometry.indicesWithoutCoveringRows(
+            frames: deduped.map { $0.4 }, roles: deduped.map { $0.3 }, inner: [Item.openableName]
+        )
+        let afterRows = kept.map { deduped[$0] }
+        let withoutRows = Geometry.indicesWithoutEchoes(
+            frames: afterRows.map { $0.4 }, roles: afterRows.map { $0.3 }, titles: afterRows.map { $0.2 }
+        ).map { afterRows[$0] }
+        let filtered = filterByFocusedWindowIfAvailable(withoutRows, focusedFrame: focusedFrame)
         let qualityFiltered = filterLowValueContainerTargets(filtered)
         let frameFiltered = filterByElementFrameQuality(qualityFiltered, focusedFrame: focusedFrame)
         // Keep the highest-priority targets, then label them in reading order.
         let prioritized = Array(frameFiltered.prefix(max(maxCount, 0)))
-        let finalTargets = Geometry.readingOrder(prioritized.map { $0.1 }).map { prioritized[$0] }
-        let labels = Labels.letters(count: finalTargets.count)
+        let mappedTargets = label(prioritized + systemTargets(frontmost: app))
+        return ClickScanResult(targets: mappedTargets, focusedFrame: focusedFrame)
+    }
 
-        let mappedTargets = zip(finalTargets, labels).map { item, label in
+    /// Reading order, then letters. Shared by window targets and system targets.
+    private func label(_ list: [RawTarget]) -> [HintTarget] {
+        let unique = Geometry.uniqueIndices(points: list.map { $0.1 }, kinds: list.map { $0.3 }).map { list[$0] }
+        let ordered = Geometry.readingOrder(unique.map { $0.1 }).map { unique[$0] }
+        return zip(ordered, Labels.letters(count: ordered.count)).map { item, label in
             HintTarget(axElement: item.0, point: item.1, title: item.2, role: item.3, label: label, elementFrame: item.4)
         }
+    }
 
-        return ClickScanResult(targets: mappedTargets, focusedFrame: focusedFrame)
+    /// Menu bar, menu-bar status icons (Wi-Fi, battery, clock, other apps' icons) and Dock icons.
+    /// Shortcat only reaches the frontmost app's windows and menus; these make the whole screen usable.
+    private func systemTargets(frontmost app: NSRunningApplication) -> [RawTarget] {
+        let screens = quartzScreens
+        func onScreen(_ target: RawTarget) -> Bool {
+            screens.contains { $0.contains(target.1) }
+        }
+        func items(in container: AXUIElement?, role: String) -> [RawTarget] {
+            guard let container, let node = readNode(container) else { return [] }
+            return node.children.compactMap { child in
+                guard let item = readNode(child), let rect = item.rect, rect.width > 4, rect.height > 4 else { return nil }
+                return (child, CGPoint(x: rect.midX, y: rect.midY), item.title, role, rect)
+            }
+        }
+
+        var found = items(in: copyElementAttribute(AXUIElementCreateApplication(app.processIdentifier), key: kAXMenuBarAttribute as String), role: "AXMenuBarItem")
+
+        // Status icons live in each owning app's extras menu bar; asking every app at once keeps it quick.
+        // Most processes never have a menu-bar icon; after the first look, skip them.
+        let pids = systemPIDs.filter { !noStatusIcons.contains($0) }
+        let slots = UnsafeMutablePointer<[RawTarget]>.allocate(capacity: pids.count)
+        slots.initialize(repeating: [], count: pids.count)
+        nonisolated(unsafe) let output = slots
+        DispatchQueue.concurrentPerform(iterations: pids.count) { index in
+            let element = AXUIElementCreateApplication(pids[index])
+            output[index] = items(in: copyElementAttribute(element, key: "AXExtrasMenuBar"), role: "AXMenuBarItem")
+        }
+        for index in 0..<pids.count {
+            found += slots[index]
+            if slots[index].isEmpty { noStatusIcons.insert(pids[index]) }
+        }
+        slots.deinitialize(count: pids.count)
+        slots.deallocate()
+
+        if let dock = dockPID {
+            let list = copyArrayAttribute(AXUIElementCreateApplication(dock), key: kAXChildrenAttribute as String).first
+            found += items(in: list, role: "AXDockItem")
+        }
+        // An auto-hidden Dock reports positions off screen; skip those.
+        return found.filter(onScreen)
     }
 
     func diagnosticsSummary(maxCount: Int) -> String {
@@ -197,6 +344,7 @@ final class AXElementScanner {
             return []
         }
 
+        noteChromium(app)
         let appElement = AXUIElementCreateApplication(app.processIdentifier)
         enableManualAccessibility(on: appElement, bundleID: app.bundleIdentifier ?? "")
         let focused = copyElementAttribute(appElement, key: kAXFocusedWindowAttribute as String)
@@ -218,6 +366,7 @@ final class AXElementScanner {
 
     private func scanChildren(
         _ element: AXUIElement,
+        parentRole: String?,
         depth: Int,
         maxDepth: Int,
         rawTargets: inout [(AXUIElement, CGPoint, String, String, CGRect?)],
@@ -230,74 +379,92 @@ final class AXElementScanner {
         if rawTargets.count >= hardLimit || depth > maxDepth || DispatchTime.now() >= deadline {
             return
         }
+        guard let node = readNode(element) else { return }
+        let role = node.role
+        // Scrollbar parts (page buttons, thumb) are not useful targets.
+        if role == "AXScrollBar" { return }
+        // Frames of 10pt or less are decoration; this is the same cut-off `frame(of:)` used.
+        let elementFrame = node.rect.flatMap { $0.width > 10 && $0.height > 10 ? $0 : nil }
 
-        let role = normalizeRole(copyStringAttribute(element, key: kAXRoleAttribute as String))
-        let elementFrame = frame(of: element)
-
-        // Prune entire subtrees that fall outside the focused window's bounds before
-        // paying the IPC cost of walking into their children. This is what keeps scan
-        // time roughly constant even when a list (e.g. Finder's Applications view)
-        // materializes hundreds of off-screen AX rows.
+        // Prune whole subtrees outside the window before paying to walk into them.
         if let clipFrame, let elementFrame, !clipFrame.intersects(elementFrame) {
             return
         }
+        countLock.lock(); nodesRead += 1; countLock.unlock()
 
-        let isIgnoredContainer = role.map { containerRolesToSkip.contains($0) } ?? false
-        let actions = isIgnoredContainer ? [] : copyActionNames(element)
+        // Rows scrolled out of their scroll area are still inside the window; clip to the area.
+        var childClip = clipFrame
+        if role == "AXScrollArea", let elementFrame {
+            childClip = clipFrame.map { $0.intersection(elementFrame.insetBy(dx: -1, dy: -1)) } ?? elementFrame
+        }
 
-        // Finder's icon-view items (file/app icons in Desktop, Applications folder, etc.)
-        // are exposed as a plain "AXGroup" with NO AXPress/other action AND no fallback
-        // role match, so isActionable() rejected every single one of them - the entire
-        // icon grid silently produced zero targets even though extractTitle correctly
-        // reads each icon's name (e.g. "Visual Studio Code.app"). The distinguishing
-        // trait vs. an ordinary layout/wrapper AXGroup (e.g. a toolbar section) is that
-        // real icon items are direct children of an "AXList" (the grid container) -
-        // checking the parent's role is a structural signal that generalizes to any
-        // icon-grid-style UI, not just Finder specifically.
-        let isIconGridEntry = role == "AXGroup" && parentRole(of: element) == "AXList"
+        let isContainer = role.map { containerRolesToSkip.contains($0) } ?? false
+        // Roles in `clickableByRole` are targets whatever their actions say, so skip that IPC call.
+        let knownClickable = role.map { clickableByRole.contains($0) } == true && role != "AXTextField"
+        let actions = isContainer || knownClickable ? [] : copyActionNames(element)
 
-        if (isActionable(role: role, actions: actions) || isIconGridEntry), let point = centerPoint(of: element) {
-            let title = extractTitle(for: element)
-            rawTargets.append((element, point, title, role ?? "", elementFrame))
+        // Finder icon-view items are plain AXGroups inside an AXList with no action.
+        let isIconGridEntry = role == "AXGroup" && parentRole == "AXList"
+
+        if isActionable(role: role, actions: actions) || isIconGridEntry,
+           let rect = node.rect, rect.width > 4, rect.height > 4,
+           clipFrame?.contains(CGPoint(x: rect.midX, y: rect.midY)) ?? true {
+            let title = node.title.isEmpty ? extractTitle(for: element) : node.title
+            let reported = role == "AXTextField" && actions.contains("AXOpen") ? Item.openableName : role ?? ""
+            rawTargets.append((element, CGPoint(x: rect.midX, y: rect.midY), title, reported, elementFrame))
         }
 
         if preferSearchPredicate && role == "AXWebArea" {
-            let searchChildren = copySearchPredicateDescendants(of: element)
-            for child in searchChildren {
-                if rawTargets.count >= hardLimit {
-                    return
-                }
-                let childRole = normalizeRole(copyStringAttribute(child, key: kAXRoleAttribute as String))
-                let childActions = copyActionNames(child)
-                guard isActionable(role: childRole, actions: childActions),
-                      let point = centerPoint(of: child) else {
-                    continue
-                }
-                let title = extractTitle(for: child)
-                rawTargets.append((child, point, title, childRole ?? "", frame(of: child)))
+            for child in copySearchPredicateDescendants(of: element) {
+                if rawTargets.count >= hardLimit { return }
+                guard let childNode = readNode(child),
+                      let childRect = childNode.rect, childRect.width > 4, childRect.height > 4 else { continue }
+                let childActions = childNode.role.map({ clickableByRole.contains($0) }) == true ? [] : copyActionNames(child)
+                guard isActionable(role: childNode.role, actions: childActions) else { continue }
+                let title = childNode.title.isEmpty ? extractTitle(for: child) : childNode.title
+                let frame = childRect.width > 10 && childRect.height > 10 ? childRect : nil
+                rawTargets.append((child, CGPoint(x: childRect.midX, y: childRect.midY), title, childNode.role ?? "", frame))
             }
         }
 
-        // Visit larger children first. Real window content (icon grids, lists, web areas)
-        // is almost always much larger in area than toolbar buttons or sidebar rows, so
-        // this ensures the scan budget is spent on actual content instead of being
-        // exhausted while still walking through window chrome.
-        let children = copyChildElements(element, includeDiscoveredAttributes: includeDiscoveredAttributes)
-        let orderedChildren = children
-            .map { child in (child, frame(of: child).map { $0.width * $0.height } ?? 0) }
-            .sorted { $0.1 > $1.1 }
-            .map { $0.0 }
+        // Upper levels fan out: Accessibility calls are latency-bound, so overlapping them
+        // across the big subtrees (sidebar, list, toolbar) is much faster than walking in turn.
+        let children = node.children
+        if depth <= 4, children.count > 1 {
+            let slots = UnsafeMutablePointer<[RawTarget]>.allocate(capacity: children.count)
+            slots.initialize(repeating: [], count: children.count)
+            nonisolated(unsafe) let output = slots
+            let remaining = hardLimit - rawTargets.count
+            DispatchQueue.concurrentPerform(iterations: children.count) { index in
+                var local: [RawTarget] = []
+                scanChildren(
+                    children[index], parentRole: role, depth: depth + 1, maxDepth: maxDepth,
+                    rawTargets: &local, hardLimit: remaining,
+                    preferSearchPredicate: preferSearchPredicate,
+                    includeDiscoveredAttributes: includeDiscoveredAttributes,
+                    clipFrame: childClip, deadline: deadline
+                )
+                output[index] = local
+            }
+            for index in 0..<children.count where rawTargets.count < hardLimit {
+                rawTargets.append(contentsOf: slots[index].prefix(hardLimit - rawTargets.count))
+            }
+            slots.deinitialize(count: children.count)
+            slots.deallocate()
+            return
+        }
 
-        for child in orderedChildren {
+        for child in children {
             scanChildren(
                 child,
+                parentRole: role,
                 depth: depth + 1,
                 maxDepth: maxDepth,
                 rawTargets: &rawTargets,
                 hardLimit: hardLimit,
                 preferSearchPredicate: preferSearchPredicate,
                 includeDiscoveredAttributes: includeDiscoveredAttributes,
-                clipFrame: clipFrame,
+                clipFrame: childClip,
                 deadline: deadline
             )
             if rawTargets.count >= hardLimit || DispatchTime.now() >= deadline {
@@ -313,20 +480,15 @@ final class AXElementScanner {
         out: inout [(AXUIElement, CGPoint, String, String, CGRect?)],
         hardLimit: Int
     ) {
-        if out.count >= hardLimit || depth > maxDepth {
-            return
+        if out.count >= hardLimit || depth > maxDepth { return }
+        guard let node = readNode(element) else { return }
+        let role = node.role ?? ""
+        if isScrollable(role: role), let rect = node.rect, rect.width > 4, rect.height > 4 {
+            out.append((element, CGPoint(x: rect.midX, y: rect.midY), role, role, rect.width > 10 && rect.height > 10 ? rect : nil))
         }
-
-        let role = normalizeRole(copyStringAttribute(element, key: kAXRoleAttribute as String)) ?? ""
-        if isScrollable(role: role), let point = centerPoint(of: element) {
-            out.append((element, point, role, role, frame(of: element)))
-        }
-
-        for child in copyChildElements(element) {
+        for child in node.children {
             scanScrollable(child, depth: depth + 1, maxDepth: maxDepth, out: &out, hardLimit: hardLimit)
-            if out.count >= hardLimit {
-                return
-            }
+            if out.count >= hardLimit { return }
         }
     }
 
@@ -364,19 +526,7 @@ final class AXElementScanner {
         // absolutely works. Without this, entire list-based UIs can silently produce zero targets.
         // (AXCell is deliberately excluded: it's usually a child of AXRow at ~the same point and
         // would just produce a visually duplicate badge stacked on top of the row's badge.)
-        let fallbackRoles: Set<String> = [
-            "AXButton",
-            "AXLink",
-            "AXCheckBox",
-            "AXRadioButton",
-            "AXPopUpButton",
-            "AXComboBox",
-            "AXMenuItem",
-            "AXTab",
-            "AXRow",
-            "AXDisclosureTriangle"
-        ]
-        return fallbackRoles.contains(role)
+        return clickableByRole.contains(role)
     }
 
     private func isScrollable(role: String) -> Bool {
@@ -493,10 +643,8 @@ final class AXElementScanner {
             return false
         }
 
-        let primaryHeight = NSScreen.screens.first?.frame.height ?? 0
-        let coveredByAnyScreen = NSScreen.screens.contains { screen in
-            let screenFrame = Geometry.quartzRect(fromCocoa: screen.frame, primaryHeight: primaryHeight)
-            let screenArea = screen.frame.width * screen.frame.height
+        let coveredByAnyScreen = quartzScreens.contains { screenFrame in
+            let screenArea = screenFrame.width * screenFrame.height
             guard screenArea > 0 else { return false }
             let overlap = screenFrame.intersection(elementFrame)
             let overlapArea = overlap.width * overlap.height
@@ -674,7 +822,21 @@ final class AXElementScanner {
         }
     }
 
+    /// Electron and other Chromium-embedding apps, found from their frameworks rather than a name
+    /// list, so Claude, Notion, Discord and the like get the web-content treatment too.
+    private var chromiumBundles: Set<String> = []
+
+    private func noteChromium(_ app: NSRunningApplication) {
+        guard let bundleID = app.bundleIdentifier, let url = app.bundleURL else { return }
+        let frameworks = url.appendingPathComponent("Contents/Frameworks")
+        let names = (try? FileManager.default.contentsOfDirectory(atPath: frameworks.path)) ?? []
+        if names.contains(where: { $0.contains("Electron Framework") || $0.contains("Chromium Embedded") || $0.hasSuffix("Chromium Framework.framework") }) {
+            chromiumBundles.insert(bundleID)
+        }
+    }
+
     private func shouldUseSearchPredicateFallback(bundleID: String) -> Bool {
+        if chromiumBundles.contains(bundleID) { return true }
         if searchPredicatePreferredBundles.contains(bundleID) {
             return true
         }

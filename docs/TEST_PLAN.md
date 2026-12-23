@@ -18,3 +18,18 @@
 | Chrome / VS Code | Activate click mode | Links and buttons are labelled |
 | Finder icon view | Label an icon | Opens (double-click) |
 | Unplug display while active | Activate, unplug | No stray overlay |
+
+## Finder and system targets (manual, needs Accessibility)
+
+Run `.build/debug/Hackey --dump-targets` with the app in front (`open -a Finder /Applications` first). It prints each target's label, role, title and frame, then the node count and scan time. Check: one label per file, no `AXRow` where an `AXOpenableName` exists, nothing outside the scroll area, `AXMenuBarItem` entries for the menu bar and status icons. Repeat in list, icon, column and gallery views (not yet checked: only list view and System Settings were verified).
+
+## Settings, modes and shortcuts (manual, needs Accessibility)
+
+Drive the real Settings window through Accessibility (open it from the menu bar icon):
+
+| Check | How | Expected |
+|---|---|---|
+| Record a shortcut | Press a shortcut button, send the new combo | Button shows it; `settings.json` has it; the old combo no longer activates, the new one does |
+| Search by name off | Toggle; trigger; type a name, then a badge's letters | Names ignored; a complete label clicks at once |
+| Stay active | Toggle; trigger; type a label; type another label | Mode stays on and re-scans after each click; `Escape` leaves it |
+| Finder views | `Cmd+1/2/3/4` then `--dump-targets` | One label per item in icon, list and column view; no `AXRow`/`AXGroup` where an `AXOpenableName` exists |

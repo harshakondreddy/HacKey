@@ -40,3 +40,54 @@ func digitLabelsAreCappedAtTen(count: Int, expected: Int) {
     let points = [CGPoint(x: 50, y: 100), CGPoint(x: 90, y: 2), CGPoint(x: 10, y: 3)]
     #expect(Geometry.readingOrder(points) == [2, 1, 0])
 }
+
+@Test func finderRowWithNameFieldKeepsOnlyTheField() {
+    let row = CGRect(x: 484, y: 258, width: 716, height: 36)
+    let name = CGRect(x: 548, y: 267, width: 117, height: 18)
+    let sidebarRow = CGRect(x: 304, y: 644, width: 163, height: 40)
+    let eject = CGRect(x: 433, y: 650, width: 14, height: 11)
+    let kept = Geometry.indicesWithoutCoveringRows(
+        frames: [row, name, sidebarRow, eject],
+        roles: ["AXRow", "AXOpenableName", "AXRow", "AXButton"],
+        inner: ["AXOpenableName"]
+    )
+    #expect(kept == [1, 2, 3])
+}
+
+@Test func buttonEchoingItsRowNameIsDropped() {
+    let row = CGRect(x: 872, y: 486, width: 246, height: 40)
+    let echo = CGRect(x: 886, y: 490, width: 56, height: 32)
+    let details = CGRect(x: 1000, y: 490, width: 13, height: 13)
+    let kept = Geometry.indicesWithoutEchoes(
+        frames: [row, echo, details],
+        roles: ["AXRow", "AXButton", "AXButton"],
+        titles: ["Siri", "Siri", "Details for Siri"]
+    )
+    #expect(kept == [0, 2])
+}
+
+@Test(arguments: [
+    ("Downloads", "dwnl", true), ("System Settings", "sysset", true), ("System Settings", "ss", true),
+    ("Downloads", "zq", false), ("Show Tab Bar in Safari windows", "stic", false), ("Documents", "dcm", true), ("Downloads", "d", true), ("Documents", "x", false),
+])
+func fuzzyMatching(title: String, needle: String, matches: Bool) {
+    #expect((Fuzzy.rank(title: title, needle: needle) != nil) == matches)
+}
+
+@Test func fuzzyPrefersCloserMatches() {
+    let exact = Fuzzy.rank(title: "Save", needle: "save")!
+    let word = Fuzzy.rank(title: "Quick Save", needle: "save")!
+    let loose = Fuzzy.rank(title: "Sail every", needle: "save")!
+    #expect(exact < word && word < loose)
+}
+
+@Test func finderColumnViewGroupAroundANameFieldIsDropped() {
+    let group = CGRect(x: 527, y: 259, width: 190, height: 23)
+    let name = CGRect(x: 547, y: 261, width: 117, height: 18)
+    let icon = CGRect(x: 541, y: 310, width: 64, height: 64)
+    let kept = Geometry.indicesWithoutCoveringRows(
+        frames: [group, name, icon], roles: ["AXGroup", "AXOpenableName", "AXGroup"], inner: ["AXOpenableName"]
+    )
+    // The icon-view group has no name field inside it, so it stays.
+    #expect(kept == [1, 2])
+}

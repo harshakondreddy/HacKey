@@ -40,4 +40,34 @@ public enum Geometry {
             return lhsRow != rhsRow ? lhsRow < rhsRow : points[lhs].x < points[rhs].x
         }
     }
+
+    /// Indices to keep after dropping a covering row (or Finder column-view group) when a smaller target sits inside it.
+    /// Finder list rows hold a name field that opens the file; labelling both gives two badges
+    /// per file, and the row's centre lands in the Size column.
+    public static func indicesWithoutCoveringRows(
+        frames: [CGRect?], roles: [String], containers: Set<String> = ["AXRow", "AXGroup"], inner: Set<String>
+    ) -> [Int] {
+        frames.indices.filter { index in
+            guard containers.contains(roles[index]), let rowFrame = frames[index] else { return true }
+            return !frames.indices.contains { other in
+                guard other != index, inner.contains(roles[other]), let frame = frames[other] else { return false }
+                return rowFrame.contains(CGPoint(x: frame.midX, y: frame.midY))
+            }
+        }
+    }
+
+    /// Indices to keep after dropping a target that merely repeats the name of the row around it
+    /// (System Settings sidebar: a "Siri" button inside the "Siri" row). Buttons with their own
+    /// name, such as a row's "Details" button, are kept.
+    public static func indicesWithoutEchoes(frames: [CGRect?], roles: [String], titles: [String]) -> [Int] {
+        frames.indices.filter { index in
+            let title = titles[index].lowercased()
+            guard roles[index] != "AXRow", !title.isEmpty, let frame = frames[index] else { return true }
+            let center = CGPoint(x: frame.midX, y: frame.midY)
+            return !frames.indices.contains { row in
+                guard roles[row] == "AXRow", let rowFrame = frames[row] else { return false }
+                return rowFrame.contains(center) && titles[row].lowercased().hasPrefix(title)
+            }
+        }
+    }
 }

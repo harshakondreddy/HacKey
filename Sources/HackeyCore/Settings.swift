@@ -4,7 +4,10 @@ public struct Settings: Equatable, Sendable {
     public var clickPrimary = KeyCombo(keyCode: KeyCode.k, modifiers: [.command, .shift])
     public var clickSecondary = KeyCombo(keyCode: KeyCode.k, modifiers: [.command, .option])
     public var scroll = KeyCombo(keyCode: KeyCode.j, modifiers: [.command, .shift])
+    /// True: typed letters only select badge labels (and a full label clicks at once). False: names are searched too.
     public var labelsOnlyMode = false
+    /// True: stay in Click mode after a click and re-scan, until Esc.
+    public var continuousMode = false
     public var scrollSpeed: Int32 = 42
     public var maxTargets = 160
     public var ignoredBundleIDs: Set<String> = []
@@ -22,7 +25,7 @@ extension Settings: Codable {
         case clickPrimary = "clickActivationPrimary"
         case clickSecondary = "clickActivationSecondary"
         case scroll = "scrollActivation"
-        case labelsOnlyMode, scrollSpeed, maxTargets, ignoredBundleIDs
+        case labelsOnlyMode, continuousMode, scrollSpeed, maxTargets, ignoredBundleIDs
     }
 
     public init(from decoder: Decoder) throws {
@@ -41,6 +44,7 @@ extension Settings: Codable {
         clickSecondary = combo(.clickSecondary, clickSecondary)
         scroll = combo(.scroll, scroll)
         labelsOnlyMode = read(Bool.self, .labelsOnlyMode) ?? labelsOnlyMode
+        continuousMode = read(Bool.self, .continuousMode) ?? continuousMode
         if let speed = read(Int.self, .scrollSpeed) {
             scrollSpeed = Int32(clamping: speed).clamped(to: Self.scrollSpeedRange)
         }
@@ -56,6 +60,7 @@ extension Settings: Codable {
         try values.encode(StoredCombo(clickSecondary), forKey: .clickSecondary)
         try values.encode(StoredCombo(scroll), forKey: .scroll)
         try values.encode(labelsOnlyMode, forKey: .labelsOnlyMode)
+        try values.encode(continuousMode, forKey: .continuousMode)
         try values.encode(scrollSpeed, forKey: .scrollSpeed)
         try values.encode(maxTargets, forKey: .maxTargets)
         try values.encode(ignoredBundleIDs.sorted(), forKey: .ignoredBundleIDs)

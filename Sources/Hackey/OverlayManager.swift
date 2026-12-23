@@ -75,6 +75,8 @@ final class OverlayCanvasView: NSView {
     var mode: Mode = .idle
     var query: String = ""
     var totalTargetCount: Int = 0
+    /// Badges drawn this pass, so later ones can step aside instead of hiding them.
+    private var placed: [CGRect] = []
 
     override var isFlipped: Bool {
         true
@@ -84,6 +86,7 @@ final class OverlayCanvasView: NSView {
         NSColor.clear.setFill()
         dirtyRect.fill()
 
+        placed = []
         for target in targets {
             drawLabel(for: target)
         }
@@ -110,7 +113,13 @@ final class OverlayCanvasView: NSView {
         let paddingY: CGFloat = 1.5
         let width = size.width + paddingX * 2
         let height = size.height + paddingY
-        let rect = Geometry.badgeRect(anchor: anchor, size: CGSize(width: width, height: height), bounds: bounds.size)
+        var rect = Geometry.badgeRect(anchor: anchor, size: CGSize(width: width, height: height), bounds: bounds.size)
+        // Step sideways, never down: a badge pushed onto the next row looks like it belongs to that row.
+        // shortcut: up to 4 steps; a very dense cluster can still overlap.
+        for _ in 0..<4 where placed.contains(where: { $0.intersects(rect) }) {
+            rect = Geometry.badgeRect(anchor: CGPoint(x: rect.midX + width + 1, y: rect.midY), size: rect.size, bounds: bounds.size)
+        }
+        placed.append(rect)
 
         // A fixed, light-gray badge (rather than yellow/black) reads clearly against both
         // light and dark app content without needing to track system appearance, and the
@@ -125,15 +134,20 @@ final class OverlayCanvasView: NSView {
         text.draw(at: NSPoint(x: rect.minX + paddingX, y: rect.minY + paddingY / 2), withAttributes: attrs)
     }
 
-    /// Anchors the badge to the element's top-right corner (instead of dead-center) so
+    /// Anchors the badge beside the element's label (instead of dead-center) so
     /// it doesn't cover the icon/text it's labeling. Falls back to the raw center point
     /// when the scanner couldn't determine the element's frame.
     private func labelAnchorPoint(for target: HintTarget) -> CGPoint {
         guard let frame = target.elementFrame else {
             return convertFromGlobal(target.point)
         }
-        let topRightGlobal = CGPoint(x: frame.maxX, y: frame.minY)
-        return convertFromGlobal(topRightGlobal)
+        // The badge must sit unmistakably on its own element. Small controls (stacked tabs, toolbar
+        // buttons) use the centre, since a corner is the boundary with the neighbour. Wide elements
+        // use the start of their first line, next to the name; the far right edge can be 700pt away.
+        let global = frame.width >= 80
+            ? CGPoint(x: frame.minX + 6, y: frame.minY + min(frame.height / 2, 14))
+            : CGPoint(x: frame.midX, y: frame.midY)
+        return convertFromGlobal(global)
     }
 
     // Light gray, leaning toward white, with high contrast against both light and dark
