@@ -1,5 +1,10 @@
 # HacKey
 
+[![Release](https://img.shields.io/github/v/release/harshakondreddy/HacKey)](https://github.com/harshakondreddy/HacKey/releases/latest)
+![macOS 13+](https://img.shields.io/badge/macOS-13%2B-blue)
+![Swift 6](https://img.shields.io/badge/Swift-6-orange)
+![Dependencies: none](https://img.shields.io/badge/dependencies-none-brightgreen)
+
 Click, scroll and move the cursor on a Mac without leaving the keyboard. HacKey puts small letter labels on everything clickable in the app in front of you (and in the menu bar, open menus, status icons and the Dock). Type a name or a label, press Return, done. Think Shortcat, Vimium or Homerow, for every app.
 
 **[⬇ Download the latest release (HacKey.dmg)](https://github.com/harshakondreddy/HacKey/releases/latest)**, open it and drag HacKey to Applications. Every release file is listed on the [Releases page](https://github.com/harshakondreddy/HacKey/releases).
@@ -229,6 +234,9 @@ Not done yet: Developer ID signing and notarization (needs a paid Apple Develope
 - Secure input (password fields, Terminal's Secure Keyboard Entry) hides keys from every keyboard tool, including HacKey.
 - Labels can overlap in very dense interfaces. Synthetic clicks can trigger real actions: check the highlight before pressing Return on destructive controls.
 - Accessibility coverage depends on each app; some custom-drawn interfaces expose few elements.
+
+## Contributing and security
+See [CONTRIBUTING.md](CONTRIBUTING.md) to report a problem or send a change, [SECURITY.md](SECURITY.md) to report a vulnerability privately, and [CHANGELOG.md](CHANGELOG.md) for what changed in each release.
 
 ## References
 Inspired by [Shortcat](https://shortcat.app), [Vimium](https://github.com/philc/vimium), [vimac](https://github.com/nchudleigh/vimac) and [Homerow](https://www.homerow.app).

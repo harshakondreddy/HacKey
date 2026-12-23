@@ -1,0 +1,10 @@
+name: Feature request
+description: Suggest an improvement
+labels: [enhancement]
+body:
+  - type: textarea
+    id: idea
+    attributes:
+      label: What would you like HacKey to do?
+      description: Describe the situation it helps with, not only the solution.
+    validations: { required: true }

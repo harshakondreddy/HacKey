@@ -1,0 +1,28 @@
+name: Bug report
+description: Something does not work as expected
+labels: [bug]
+body:
+  - type: input
+    id: versions
+    attributes:
+      label: HacKey and macOS version
+      placeholder: "HacKey 0.3.2, macOS 27.3"
+    validations: { required: true }
+  - type: input
+    id: app
+    attributes:
+      label: App you were in
+      placeholder: "Notion, Chrome, Finder..."
+    validations: { required: true }
+  - type: textarea
+    id: steps
+    attributes:
+      label: What you did and what happened
+      description: Keys pressed, what you expected, what you saw instead.
+    validations: { required: true }
+  - type: textarea
+    id: log
+    attributes:
+      label: Console output (optional)
+      description: Start HacKey from a terminal with `swift run` and paste the relevant lines. Remove anything private.
+      render: text

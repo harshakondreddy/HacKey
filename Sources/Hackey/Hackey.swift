@@ -27,6 +27,10 @@ final class Hackey {
             MainActor.assumeIsolated { writeDesignConcept(to: CommandLine.arguments[flag + 1], dark: !CommandLine.arguments.contains("--light")) }
             return
         }
+        if let flag = CommandLine.arguments.firstIndex(of: "--write-social-preview"), CommandLine.arguments.indices.contains(flag + 1) {
+            MainActor.assumeIsolated { writeSocialPreview(to: CommandLine.arguments[flag + 1]) }
+            return
+        }
         if let flag = CommandLine.arguments.firstIndex(of: "--write-labels-preview"), CommandLine.arguments.indices.contains(flag + 1) {
             MainActor.assumeIsolated { writeLabelsPreview(to: CommandLine.arguments[flag + 1], dark: !CommandLine.arguments.contains("--light")) }
             return
@@ -247,6 +251,55 @@ private struct DesignConceptView: View {
                     .padding(.horizontal, 12).padding(.vertical, 7).background(Capsule().fill(Color.white.opacity(dark ? 0.12 : 0.45)))
             }
             .padding(18).frame(width: 340).background(glass(26)).offset(x: 345, y: 0)
+        }
+    }
+}
+
+
+/// The 1280x640 image GitHub shows when the repository is shared.
+@MainActor
+private func writeSocialPreview(to path: String) {
+    let host = NSHostingView(rootView: SocialPreviewView().frame(width: 1280, height: 640))
+    host.appearance = NSAppearance(named: .darkAqua)
+    host.frame = NSRect(x: 0, y: 0, width: 1280, height: 640)
+    host.layoutSubtreeIfNeeded()
+    guard let rep = host.bitmapImageRepForCachingDisplay(in: host.bounds) else { return }
+    host.cacheDisplay(in: host.bounds, to: rep)
+    try? rep.representation(using: .png, properties: [:])?.write(to: URL(fileURLWithPath: path))
+}
+
+private struct SocialPreviewView: View {
+    private func key(_ letter: String, hot: Bool = false) -> some View {
+        Text(letter).font(.system(size: 30, weight: .bold, design: .rounded)).foregroundStyle(.black)
+            .frame(width: 52, height: 52)
+            .background(RoundedRectangle(cornerRadius: 14, style: .continuous).fill(hot ? Color.green : Color(white: 0.9)))
+            .shadow(color: .black.opacity(0.4), radius: 8, y: 4)
+    }
+
+    var body: some View {
+        ZStack {
+            LinearGradient(colors: [Color(red: 0.07, green: 0.08, blue: 0.20), Color(red: 0.30, green: 0.10, blue: 0.35)], startPoint: .topLeading, endPoint: .bottomTrailing)
+            Circle().fill(Color.pink.opacity(0.25)).frame(width: 420).blur(radius: 80).offset(x: 380, y: -160)
+            HStack(spacing: 60) {
+                VStack(alignment: .leading, spacing: 18) {
+                    Image(nsImage: AppIcon.image(size: 120, template: false)).resizable().frame(width: 120, height: 120)
+                    Text("HacKey").font(.system(size: 84, weight: .bold, design: .rounded)).foregroundStyle(.white)
+                    Text("Click and scroll any Mac app\nwithout leaving the keyboard.").font(.system(size: 32)).foregroundStyle(.white.opacity(0.8))
+                    Text("Fuzzy search · Letter labels · Open source · One permission").font(.system(size: 22)).foregroundStyle(.white.opacity(0.55))
+                }
+                VStack(alignment: .leading, spacing: 16) {
+                    ForEach(Array(["Downloads", "Documents", "Desktop", "Applications"].enumerated()), id: \.offset) { i, name in
+                        HStack(spacing: 16) {
+                            key(["J", "K", "L", "G"][i], hot: i == 0)
+                            Text(name).font(.system(size: 30)).foregroundStyle(.white)
+                        }
+                        .padding(.horizontal, 18).padding(.vertical, 10)
+                        .background(RoundedRectangle(cornerRadius: 18, style: .continuous).fill(Color.white.opacity(i == 0 ? 0.18 : 0.08)))
+                        .overlay(RoundedRectangle(cornerRadius: 18, style: .continuous).strokeBorder(i == 0 ? Color.green : Color.white.opacity(0.15), lineWidth: i == 0 ? 3 : 1))
+                    }
+                }
+            }
+            .padding(.horizontal, 70)
         }
     }
 }
