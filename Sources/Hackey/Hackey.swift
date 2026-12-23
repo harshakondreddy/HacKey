@@ -1,4 +1,5 @@
 import AppKit
+import HackeyCore
 import SwiftUI
 import ApplicationServices
 import Dispatch
@@ -20,6 +21,10 @@ final class Hackey {
         if let flag = CommandLine.arguments.firstIndex(of: "--write-panel-preview"), CommandLine.arguments.indices.contains(flag + 1) {
             let on = CommandLine.arguments.contains("--arrows-on")
             MainActor.assumeIsolated { writePanelPreview(to: CommandLine.arguments[flag + 1], arrowsOn: on) }
+            return
+        }
+        if let flag = CommandLine.arguments.firstIndex(of: "--write-labels-preview"), CommandLine.arguments.indices.contains(flag + 1) {
+            MainActor.assumeIsolated { writeLabelsPreview(to: CommandLine.arguments[flag + 1]) }
             return
         }
         // Debug aid: print what a scan finds in the frontmost app, then exit.
@@ -87,5 +92,49 @@ private func writePanelPreview(to path: String, arrowsOn: Bool) {
     host.layoutSubtreeIfNeeded()
     guard let rep = host.bitmapImageRepForCachingDisplay(in: host.bounds) else { return }
     host.cacheDisplay(in: host.bounds, to: rep)
+    try? rep.representation(using: .png, properties: [:])?.write(to: URL(fileURLWithPath: path))
+}
+
+
+/// Draws HacKey's real label overlay over a mock window, for the README (no screen capture needed).
+@MainActor
+private func writeLabelsPreview(to path: String) {
+    let size = NSSize(width: 760, height: 420)
+    let canvas = OverlayCanvasView(frame: NSRect(origin: .zero, size: size))
+    let system = AXUIElementCreateSystemWide()
+    let items: [(String, CGRect)] = [
+        ("Back", CGRect(x: 24, y: 60, width: 100, height: 28)), ("Forward", CGRect(x: 132, y: 60, width: 100, height: 28)),
+        ("Reload", CGRect(x: 240, y: 60, width: 100, height: 28)), ("Search", CGRect(x: 360, y: 60, width: 370, height: 28)),
+        ("Downloads", CGRect(x: 24, y: 120, width: 190, height: 30)), ("Documents", CGRect(x: 24, y: 156, width: 190, height: 30)),
+        ("Desktop", CGRect(x: 24, y: 192, width: 190, height: 30)), ("Applications", CGRect(x: 24, y: 228, width: 190, height: 30)),
+        ("Share", CGRect(x: 250, y: 130, width: 120, height: 34)), ("New Folder", CGRect(x: 380, y: 130, width: 130, height: 34)),
+        ("Settings", CGRect(x: 520, y: 130, width: 120, height: 34)), ("Save", CGRect(x: 600, y: 360, width: 120, height: 34)),
+    ]
+    let labels = Labels.letters(count: items.count)
+    canvas.targets = items.enumerated().map { index, item in
+        HintTarget(axElement: system, point: CGPoint(x: item.1.midX, y: item.1.midY), title: item.0, role: "AXButton", label: labels[index], elementFrame: item.1)
+    }
+    canvas.focusedID = canvas.targets[4].id
+    canvas.mode = .click
+    canvas.query = "downl"
+    canvas.totalTargetCount = items.count
+    guard let rep = NSBitmapImageRep(bitmapDataPlanes: nil, pixelsWide: Int(size.width) * 2, pixelsHigh: Int(size.height) * 2, bitsPerSample: 8,
+                                     samplesPerPixel: 4, hasAlpha: true, isPlanar: false, colorSpaceName: .deviceRGB, bytesPerRow: 0, bitsPerPixel: 0),
+          let context = NSGraphicsContext(bitmapImageRep: rep) else { return }
+    rep.size = size
+    NSGraphicsContext.saveGraphicsState()
+    NSGraphicsContext.current = context
+    context.cgContext.scaleBy(x: 2, y: 2)
+    NSColor(calibratedWhite: 0.16, alpha: 1).setFill()
+    NSRect(origin: .zero, size: size).fill()
+    // A mock window: every item is a plain rounded box with its name; the badges on top are HacKey's real ones.
+    for item in items {
+        NSColor(calibratedWhite: 0.27, alpha: 1).setFill()
+        NSBezierPath(roundedRect: NSRect(x: item.1.minX, y: size.height - item.1.maxY, width: item.1.width, height: item.1.height), xRadius: 6, yRadius: 6).fill()
+        let text = NSAttributedString(string: item.0, attributes: [.font: NSFont.systemFont(ofSize: 12), .foregroundColor: NSColor(calibratedWhite: 0.8, alpha: 1)])
+        text.draw(at: NSPoint(x: item.1.minX + 30, y: size.height - item.1.midY - 7))
+    }
+    canvas.displayIgnoringOpacity(canvas.bounds, in: context)
+    NSGraphicsContext.restoreGraphicsState()
     try? rep.representation(using: .png, properties: [:])?.write(to: URL(fileURLWithPath: path))
 }

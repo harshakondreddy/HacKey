@@ -9,6 +9,18 @@ Click, scroll and move the cursor on a Mac without leaving the keyboard. HacKey 
 
 > Status: early release (0.3). Accessibility coverage varies by app; see [Known limits](#known-limits).
 
+## Screenshots
+
+The labels (HacKey's real overlay drawn over a sample window; `Downloads` is the highlighted match for the typed text `downl`), and the settings panel:
+
+![HacKey labels over a window](docs/images/labels.png)
+
+| Settings panel | Arrow-key layer on | App icon |
+|---|---|---|
+| ![Settings panel](docs/images/panel.png) | ![Arrow keys section](docs/images/panel-arrows.png) | ![Icon](docs/images/icons.png) |
+
+These images are rendered by HacKey itself (`Hackey --write-panel-preview`, `--write-labels-preview`), not screen captures, because HacKey never asks for the Screen Recording permission.
+
 ## Install
 
 1. Download **HacKey-x.y.z.dmg** (or the `.zip`) from the [Releases page](https://github.com/harshakondreddy/HacKey/releases) and drag **HacKey** to **Applications**.
@@ -59,8 +71,90 @@ Settings live in `~/Library/Application Support/Hackey/settings.json` (created o
 
 The full feature and screen list is in [docs/FEATURES.md](docs/FEATURES.md).
 
-## Permissions and privacy
-HacKey reads other apps' interface (buttons, fields, menus) through the macOS Accessibility API and sends clicks and keys. Everything stays on your Mac: no network access, no logging to disk, no telemetry, no accounts. On macOS 27.3 and later the entry is under **System Settings → Privacy & Security → System & App Protection Override**; before that, under **Accessibility**.
+## Security and permissions
+
+**HacKey asks for exactly one permission: Accessibility.** Nothing else.
+
+| Permission | Needed? | Why |
+|---|---|---|
+| Accessibility | **Yes** | Read the buttons, fields and menus of other apps (`AXUIElement`), listen for your shortcut and typed letters (a keyboard event tap), and post the click, scroll or key you chose. |
+| Screen Recording | No | HacKey never captures pixels; labels are drawn from element positions. |
+| Input Monitoring | No | The event tap works with Accessibility alone. If it shows as on for HacKey, you can turn it off. |
+| Full Disk Access, Automation, Camera, Microphone, Location, Contacts … | No | Never requested. |
+
+**What HacKey does with that access**
+- Reads element titles, roles and positions of the app in front, only while a mode is on, only to draw labels and match what you type. They stay in memory and are dropped when the mode ends.
+- While a mode is on it sees your keystrokes to match them. Outside a mode it only watches for your shortcut and discards everything else. Keys are never stored or sent anywhere.
+- Writes only one file: `~/Library/Application Support/Hackey/settings.json` (your switches and shortcuts, no personal data).
+- No network code, no analytics, no crash reporting, no log files, no accounts. You can check: `grep -rn "URLSession\|NWConnection\|http" Sources/` finds nothing that talks to a server.
+
+**Risks to know**
+- Accessibility lets an app control your Mac. Only grant it to software you trust; the code is here to read.
+- Release builds are **not notarized** and are **ad-hoc signed** (no paid Apple Developer ID yet), so macOS shows a warning on first open and forgets the grant after an update. Verify a download before opening it: `shasum -a 256 -c SHA256SUMS` next to the file, or build from source.
+- A click HacKey sends is a real click. Check the highlight before pressing Return on destructive controls.
+- Secure input fields (passwords) are invisible to HacKey by design of macOS.
+
+**Granting and revoking.** First launch opens the prompt; or go to **System Settings → Privacy & Security → Accessibility** (on macOS 27.3 and later: **System & App Protection Override**), switch HacKey on. To revoke, switch it off or remove it with “−”; HacKey then shows “Accessibility off” in its panel and does nothing. Resetting from a terminal: `tccutil reset Accessibility com.hackey.app`.
+
+## How it works
+
+1. **Trigger.** A global keyboard event tap (needs only Accessibility) waits for your shortcut.
+2. **Scan.** HacKey asks the frontmost app's Accessibility tree for clickable elements (buttons, links, fields, rows, tabs, menu items), plus the menu bar, status icons and Dock. It reads in parallel batches, clips to what is visible, and handles Finder, Chromium/Electron apps (it switches on their accessibility tree) and open menus specially.
+3. **Label.** Each element gets a letter label (`A`, `S`, `D` … then pairs). A transparent overlay window above everything draws the badges.
+4. **Match.** What you type is fuzzy-matched against element names and label letters; the best match is highlighted. A pure state machine in `HackeyCore` (`Session`) decides what each key does and is unit tested.
+5. **Act.** Return performs the press: the Accessibility `AXPress` action when available, otherwise a synthetic mouse click at the element's centre. Scroll and arrow-key events are posted the same way, stamped with a marker so HacKey ignores its own events.
+6. **Finish.** The overlay disappears; in continuous mode the scan repeats for the new screen.
+
+## Set up from scratch
+
+Everything needed to go from a clean Mac to a running, development copy.
+
+### 1. Requirements
+| Need | Version | How |
+|---|---|---|
+| macOS | 13 Ventura or later (developed on 27.x) | – |
+| Xcode Command Line Tools (Swift compiler, `codesign`, `hdiutil`) | Swift 6.x | `xcode-select --install` (full Xcode also works) |
+| git | any | included with the tools above |
+
+No package managers, no third-party libraries: the Swift package has no external dependencies. Check with `swift --version`.
+
+### 2. Get the code and run it
+```bash
+git clone https://github.com/harshakondreddy/HacKey.git
+cd HacKey
+swift build           # first build takes a minute
+swift test            # 48 unit tests should pass
+swift run             # starts HacKey with a menu-bar icon
+```
+`swift run` is attributed to your terminal app, so macOS asks you to give **Terminal** (or iTerm, VS Code…) the Accessibility permission. For a normal install use the app bundle instead:
+
+### 3. Build the app and install it
+```bash
+scripts/build-app.sh                 # creates build/HacKey.app
+open build/HacKey.app                # or: cp -R build/HacKey.app /Applications/
+```
+Click the menu-bar icon, follow the Accessibility prompt and switch HacKey on. Press `⇧⌘K`.
+
+### 4. (Recommended) a signing certificate, so the grant survives rebuilds
+Without it, every rebuild changes the app's identity and macOS asks again.
+1. Open **Keychain Access → Certificate Assistant → Create a Certificate…**
+2. Name: `HacKey Local Signing`, Identity Type: *Self Signed Root*, Certificate Type: *Code Signing*. Create.
+3. Run `scripts/build-app.sh` again. The last line says `Signed with: HacKey Local Signing`. Grant Accessibility once more; it now stays.
+
+Use another certificate with `HACKEY_SIGN_IDENTITY="Your Certificate Name" scripts/build-app.sh`.
+
+### 5. Package a release locally
+`scripts/package.sh` writes `dist/HacKey-<version>.dmg`, `.zip` and `SHA256SUMS`. The version comes from the `VERSION` file.
+
+### Troubleshooting
+| Symptom | Fix |
+|---|---|
+| Nothing happens on `⇧⌘K` | Check the panel footer says Accessibility is on. Quit and relaunch after granting. Another app may own the shortcut: record a new one in the panel. |
+| Granted, but it asks again after a rebuild | You built ad-hoc; do step 4. |
+| “HacKey can't be opened” | Right-click → Open once, or `xattr -dr com.apple.quarantine HacKey.app`. |
+| Second launch does nothing | A copy is already running (menu-bar icon). Quit it first. |
+| Few labels in an Electron app | Wait a moment after the app opens and press the shortcut again. |
+| Keys ignored in a password field | Secure input hides keystrokes from every keyboard tool. |
 
 ## Build from source
 
