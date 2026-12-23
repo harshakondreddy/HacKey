@@ -96,6 +96,17 @@ final class OverlayCanvasView: NSView {
         dirtyRect.fill()
 
         placed = []
+        // A soft green ring around the highlighted element itself (skipped for huge areas like a whole window).
+        if let focused = targets.first(where: { $0.id == focusedID }), let frame = focused.elementFrame,
+           frame.width * frame.height < bounds.width * bounds.height / 4 {
+            let ring = CGRect(origin: convertFromGlobal(frame.origin), size: frame.size).insetBy(dx: -2, dy: -2)
+            let path = NSBezierPath(roundedRect: ring, xRadius: 8, yRadius: 8)
+            NSColor.systemGreen.withAlphaComponent(0.14).setFill()
+            path.fill()
+            NSColor.systemGreen.withAlphaComponent(0.95).setStroke()
+            path.lineWidth = 2
+            path.stroke()
+        }
         for target in targets {
             drawLabel(for: target)
         }
@@ -133,10 +144,21 @@ final class OverlayCanvasView: NSView {
         // A fixed, light-gray badge (rather than yellow/black) reads clearly against both
         // light and dark app content without needing to track system appearance, and the
         // dark stroke keeps it visible even against near-white backgrounds.
-        let background = NSBezierPath(roundedRect: rect, xRadius: 4, yRadius: 4)
-        (isFocused ? NSColor.systemGreen : (isDark ? Self.lightBadge : Self.darkBadge)).setFill()
+        // A soft keycap: rounded corners, a faint top-to-bottom sheen and a small shadow.
+        let radius = rect.height * 0.32
+        let background = NSBezierPath(roundedRect: rect, xRadius: radius, yRadius: radius)
+        let base = isFocused ? NSColor.systemGreen : (isDark ? Self.lightBadge : Self.darkBadge)
+        NSGraphicsContext.saveGraphicsState()
+        let shadow = NSShadow()
+        shadow.shadowColor = NSColor.black.withAlphaComponent(0.4)
+        shadow.shadowBlurRadius = 4
+        shadow.shadowOffset = NSSize(width: 0, height: -1.5)
+        shadow.set()
+        base.setFill()
         background.fill()
-        (isDark ? NSColor.black : NSColor.white).withAlphaComponent(0.55).setStroke()
+        NSGraphicsContext.restoreGraphicsState()
+        NSGradient(starting: NSColor.white.withAlphaComponent(isDark ? 0.45 : 0.18), ending: NSColor.white.withAlphaComponent(0))?.draw(in: background, angle: 90)
+        (isDark ? NSColor.black : NSColor.white).withAlphaComponent(0.5).setStroke()
         background.lineWidth = 1.0
         background.stroke()
 
@@ -168,23 +190,33 @@ final class OverlayCanvasView: NSView {
     private var isDark: Bool { effectiveAppearance.bestMatch(from: [.darkAqua, .aqua]) == .darkAqua }
 
 
-    /// Only what you have typed; the mode name and target count are not shown.
+    /// Only what you have typed, in a pill at the bottom centre.
     private func drawHUD() {
         let text = query
         guard !text.isEmpty else { return }
 
         let attrs: [NSAttributedString.Key: Any] = [
-            .font: NSFont.monospacedSystemFont(ofSize: 13, weight: .medium),
-            .foregroundColor: NSColor.white
+            .font: NSFont.monospacedSystemFont(ofSize: 16, weight: .medium),
+            .foregroundColor: isDark ? NSColor.white : NSColor.black
         ]
 
         let size = text.size(withAttributes: attrs)
-        let rect = NSRect(x: 20, y: 20, width: size.width + 20, height: 28)
-        let bg = NSBezierPath(roundedRect: rect, xRadius: 8, yRadius: 8)
-        NSColor.black.withAlphaComponent(0.75).setFill()
-        bg.fill()
+        let rect = NSRect(x: (bounds.width - size.width - 36) / 2, y: bounds.height - 84, width: size.width + 36, height: 38)
+        let pill = NSBezierPath(roundedRect: rect, xRadius: rect.height / 2, yRadius: rect.height / 2)
+        NSGraphicsContext.saveGraphicsState()
+        let shadow = NSShadow()
+        shadow.shadowColor = NSColor.black.withAlphaComponent(0.35)
+        shadow.shadowBlurRadius = 12
+        shadow.shadowOffset = NSSize(width: 0, height: -3)
+        shadow.set()
+        (isDark ? NSColor(calibratedWhite: 0.12, alpha: 0.82) : NSColor(calibratedWhite: 0.97, alpha: 0.88)).setFill()
+        pill.fill()
+        NSGraphicsContext.restoreGraphicsState()
+        (isDark ? NSColor.white : NSColor.black).withAlphaComponent(0.25).setStroke()
+        pill.lineWidth = 1
+        pill.stroke()
 
-        text.draw(at: NSPoint(x: rect.minX + 10, y: rect.minY + 7), withAttributes: attrs)
+        text.draw(at: NSPoint(x: rect.minX + 18, y: rect.minY + (rect.height - size.height) / 2), withAttributes: attrs)
     }
 
     private func convertFromGlobal(_ point: CGPoint) -> CGPoint {

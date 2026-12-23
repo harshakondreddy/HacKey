@@ -15,6 +15,8 @@ final class PanelModel: ObservableObject {
     @Published var launchAtLogin = false
     @Published var frontApp: (id: String, name: String)?
     @Published var unneededPermissions: [String] = []
+    /// Measured height of the scrolling part of the panel.
+    @Published var contentHeight: CGFloat = 600
 
     private let coordinator: HackeyCoordinator
     var openPermissionHelp: () -> Void = {}
@@ -70,11 +72,15 @@ struct PanelView: View {
 
     private static let speeds: [(String, Int32)] = [("Slow", 20), ("Normal", 42), ("Fast", 80), ("Very fast", 150)]
     private let defaults = AppSettings()
+    /// What fits on the screen under the menu bar, leaving room for the header and footer.
+    private static var maxContentHeight: CGFloat { max(300, (NSScreen.main?.visibleFrame.height ?? 800) - 260) }
 
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
             header
             Divider()
+            // Tall panels scroll on small screens instead of running off the bottom.
+            ScrollView(.vertical, showsIndicators: false) {
             VStack(alignment: .leading, spacing: 14) {
                 Picker("Appearance", selection: Binding(get: { model.settings.appearance }, set: { v in model.change { $0.appearance = v } })) {
                     ForEach(AppearanceMode.allCases, id: \.self) { Text($0 == .system ? "System" : $0.title).tag($0) }
@@ -83,22 +89,22 @@ struct PanelView: View {
                 .labelsHidden()
                 .accessibilityLabel("Appearance")
                 section("Shortcuts") {
-                    shortcutRow("Click mode", slot: .click, combo: model.settings.clickPrimary, fallback: defaults.clickPrimary)
-                    shortcutRow("Scroll mode", slot: .scroll, combo: model.settings.scroll, fallback: defaults.scroll)
+                    shortcutRow("Click mode", icon: "cursorarrow.click", slot: .click, combo: model.settings.clickPrimary, fallback: defaults.clickPrimary)
+                    shortcutRow("Scroll mode", icon: "arrow.up.and.down", slot: .scroll, combo: model.settings.scroll, fallback: defaults.scroll)
                 }
                 section("Click mode") {
-                    toggleRow("Search by name", caption: "Type a name to jump to it. Off: only the letter labels work.",
+                    toggleRow("Search by name", icon: "magnifyingglass", caption: "Type a name to jump to it. Off: only the letter labels work.",
                               isOn: Binding(get: { !model.settings.labelsOnlyMode }, set: { on in model.change { $0.labelsOnlyMode = !on } }))
-                    toggleRow("Press Return to click", caption: "Off: HacKey clicks by itself when one match is left and you stop typing. ⇧Return always right-clicks.",
+                    toggleRow("Press Return to click", icon: "return", caption: "Off: HacKey clicks by itself when one match is left and you stop typing. ⇧Return always right-clicks.",
                               isOn: Binding(get: { model.settings.returnToClick }, set: { on in model.change { $0.returnToClick = on } }))
-                    toggleRow("Continuous mode", caption: "Stay in Click mode after each click, until Esc.",
+                    toggleRow("Continuous mode", icon: "repeat", caption: "Stay in Click mode after each click, until Esc.",
                               isOn: Binding(get: { model.settings.continuousMode }, set: { on in model.change { $0.continuousMode = on } }))
                 }
                 section("Scroll mode") {
-                    pickerRow("Scroll keys", selection: Binding(get: { model.settings.scrollKeys }, set: { v in model.change { $0.scrollKeys = v } })) {
+                    pickerRow("Scroll keys", icon: "keyboard", selection: Binding(get: { model.settings.scrollKeys }, set: { v in model.change { $0.scrollKeys = v } })) {
                         ForEach(ScrollKeys.allCases, id: \.self) { Text($0.title).tag($0) }
                     }
-                    pickerRow("Speed", selection: Binding(get: { model.settings.scrollSpeed }, set: { v in model.change { $0.scrollSpeed = v } })) {
+                    pickerRow("Speed", icon: "speedometer", selection: Binding(get: { model.settings.scrollSpeed }, set: { v in model.change { $0.scrollSpeed = v } })) {
                         ForEach(Self.speeds, id: \.1) { Text($0.0).tag($0.1) }
                         if !Self.speeds.contains(where: { $0.1 == model.settings.scrollSpeed }) {
                             Text("Custom (\(model.settings.scrollSpeed))").tag(model.settings.scrollSpeed)
@@ -107,34 +113,41 @@ struct PanelView: View {
                     note("Arrow keys always scroll. Hold ⇧ to go ten times faster.")
                 }
                 section("Arrow keys while typing") {
-                    toggleRow("Use letters as arrow keys", caption: nil,
+                    toggleRow("Use letters as arrow keys", icon: "arrow.left.arrow.right", caption: nil,
                               isOn: Binding(get: { model.settings.arrowLayerEnabled }, set: { on in model.change { $0.arrowLayerEnabled = on } }))
                     if model.settings.arrowLayerEnabled {
-                        pickerRow("Hold", selection: Binding(get: { model.settings.arrowHold }, set: { v in model.change { $0.arrowHold = v } })) {
+                        pickerRow("Hold", icon: "option", selection: Binding(get: { model.settings.arrowHold }, set: { v in model.change { $0.arrowHold = v } })) {
                             ForEach(ArrowHold.allCases, id: \.self) { Text($0.title).tag($0) }
                         }
-                        pickerRow("Press", selection: Binding(get: { model.settings.arrowKeys }, set: { v in model.change { $0.arrowKeys = v } })) {
+                        pickerRow("Press", icon: "textformat.abc", selection: Binding(get: { model.settings.arrowKeys }, set: { v in model.change { $0.arrowKeys = v } })) {
                             ForEach(ScrollKeys.allCases, id: \.self) { Text($0.title).tag($0) }
                         }
                         note(arrowNote)
                     }
                 }
                 section("General") {
-                    pickerRow("Label size", selection: Binding(get: { model.settings.labelSize }, set: { v in model.change { $0.labelSize = v } })) {
+                    pickerRow("Label size", icon: "textformat.size", selection: Binding(get: { model.settings.labelSize }, set: { v in model.change { $0.labelSize = v } })) {
                         ForEach(LabelSize.allCases, id: \.self) { Text($0.title).tag($0) }
                     }
-                    toggleRow("Caps Lock works as Option", caption: "Option under your left little finger. Normal again when you turn this off or quit HacKey.",
+                    toggleRow("Caps Lock works as Option", icon: "capslock", caption: "Option under your left little finger. Normal again when you turn this off or quit HacKey.",
                               isOn: Binding(get: { model.settings.capsLockAsOption }, set: { on in model.change { $0.capsLockAsOption = on } }))
-                    toggleRow("Open at login", caption: nil, isOn: Binding(get: { model.launchAtLogin }, set: { model.setLaunchAtLogin($0) }))
+                    toggleRow("Open at login", icon: "power", caption: nil, isOn: Binding(get: { model.launchAtLogin }, set: { model.setLaunchAtLogin($0) }))
                     if let app = model.frontApp {
                         let ignored = model.settings.ignoredBundleIDs.contains(app.id)
-                        toggleRow("Turn off in \(app.name)", caption: nil, isOn: Binding(get: { ignored }, set: { on in
+                        toggleRow("Turn off in \(app.name)", icon: "nosign", caption: nil, isOn: Binding(get: { ignored }, set: { on in
                             model.change { if on { $0.ignoredBundleIDs.insert(app.id) } else { $0.ignoredBundleIDs.remove(app.id) } }
                         }))
                     }
                 }
             }
             .padding(16)
+            .background(GeometryReader { proxy in
+                Color.clear
+                    .onAppear { model.contentHeight = proxy.size.height }
+                    .onChange(of: proxy.size.height) { model.contentHeight = $0 }
+            })
+            }
+            .frame(height: min(model.contentHeight, Self.maxContentHeight))
             Divider()
             footer
         }
@@ -188,18 +201,37 @@ struct PanelView: View {
     }
 
     private func section<Content: View>(_ title: String, @ViewBuilder _ content: () -> Content) -> some View {
-        VStack(alignment: .leading, spacing: 8) {
-            Text(title.uppercased()).font(.caption2.weight(.semibold)).foregroundStyle(.secondary)
-            content()
+        VStack(alignment: .leading, spacing: 6) {
+            Text(title.uppercased()).font(.caption2.weight(.semibold)).foregroundStyle(.secondary).padding(.leading, 4)
+            VStack(alignment: .leading, spacing: 10) { content() }
+                .padding(12)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .background(card)
         }
+    }
+
+    /// A soft glass-like card: a translucent fill with a light edge, in both appearances.
+    // shortcut: Apple's real Liquid Glass (macOS 26+ `glassEffect`) is not used yet; it can't be checked without screenshots.
+    private var card: some View {
+        let shape = RoundedRectangle(cornerRadius: 14, style: .continuous)
+        return shape.fill(Color.primary.opacity(0.07))
+            .overlay(shape.strokeBorder(LinearGradient(colors: [Color.white.opacity(0.30), Color.white.opacity(0.04)], startPoint: .topLeading, endPoint: .bottomTrailing), lineWidth: 1))
+    }
+
+    private func iconBadge(_ name: String) -> some View {
+        Image(systemName: name).font(.system(size: 11, weight: .semibold)).foregroundStyle(.white)
+            .frame(width: 22, height: 22)
+            .background(RoundedRectangle(cornerRadius: 6, style: .continuous).fill(Color.accentColor.gradient))
+            .accessibilityHidden(true)
     }
 
     private func note(_ text: String) -> some View {
         Text(text).font(.caption).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
     }
 
-    private func toggleRow(_ title: String, caption: String?, isOn: Binding<Bool>) -> some View {
-        HStack(alignment: .top) {
+    private func toggleRow(_ title: String, icon: String, caption: String?, isOn: Binding<Bool>) -> some View {
+        HStack(alignment: .top, spacing: 10) {
+            iconBadge(icon)
             VStack(alignment: .leading, spacing: 2) {
                 Text(title)
                 if let caption { note(caption) }
@@ -209,16 +241,18 @@ struct PanelView: View {
         }
     }
 
-    private func pickerRow<V: Hashable, Content: View>(_ title: String, selection: Binding<V>, @ViewBuilder _ content: () -> Content) -> some View {
-        HStack {
+    private func pickerRow<V: Hashable, Content: View>(_ title: String, icon: String, selection: Binding<V>, @ViewBuilder _ content: () -> Content) -> some View {
+        HStack(spacing: 10) {
+            iconBadge(icon)
             Text(title)
             Spacer(minLength: 8)
             Picker(title, selection: selection, content: content).labelsHidden().pickerStyle(.menu).fixedSize()
         }
     }
 
-    private func shortcutRow(_ title: String, slot: HackeyCoordinator.ShortcutSlot, combo: KeyCombo, fallback: KeyCombo) -> some View {
-        HStack {
+    private func shortcutRow(_ title: String, icon: String, slot: HackeyCoordinator.ShortcutSlot, combo: KeyCombo, fallback: KeyCombo) -> some View {
+        HStack(spacing: 10) {
+            iconBadge(icon)
             Text(title)
             Spacer(minLength: 8)
             if combo != fallback {
