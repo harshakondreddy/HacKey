@@ -45,6 +45,8 @@ public struct Settings: Equatable, Sendable {
     public var labelsOnlyMode = false
     /// True: stay in Click mode after a click and re-scan, until Esc.
     public var continuousMode = false
+    /// True: Return clicks the chosen element. False: it clicks by itself once the match is clear (⇧Return still right-clicks).
+    public var returnToClick = true
     public var scrollSpeed: Int32 = 42
     public var scrollKeys = ScrollKeys.vim
     /// Always-on arrow layer: hold `arrowHold` + the `arrowKeys` letters to send arrow keys while typing.
@@ -67,7 +69,7 @@ extension Settings: Codable {
         case clickPrimary = "clickActivationPrimary"
         case clickSecondary = "clickActivationSecondary"
         case scroll = "scrollActivation"
-        case labelsOnlyMode, continuousMode, scrollSpeed, scrollKeys, arrowLayerEnabled, arrowHold, arrowKeys, maxTargets, ignoredBundleIDs
+        case labelsOnlyMode, continuousMode, returnToClick, scrollSpeed, scrollKeys, arrowLayerEnabled, arrowHold, arrowKeys, maxTargets, ignoredBundleIDs
     }
 
     public init(from decoder: Decoder) throws {
@@ -87,6 +89,7 @@ extension Settings: Codable {
         scroll = combo(.scroll, scroll)
         labelsOnlyMode = read(Bool.self, .labelsOnlyMode) ?? labelsOnlyMode
         continuousMode = read(Bool.self, .continuousMode) ?? continuousMode
+        returnToClick = read(Bool.self, .returnToClick) ?? returnToClick
         scrollKeys = read(String.self, .scrollKeys).flatMap(ScrollKeys.init(rawValue:)) ?? scrollKeys
         arrowLayerEnabled = read(Bool.self, .arrowLayerEnabled) ?? arrowLayerEnabled
         arrowHold = read(String.self, .arrowHold).flatMap(ArrowHold.init(rawValue:)) ?? arrowHold
@@ -107,6 +110,7 @@ extension Settings: Codable {
         try values.encode(StoredCombo(scroll), forKey: .scroll)
         try values.encode(labelsOnlyMode, forKey: .labelsOnlyMode)
         try values.encode(continuousMode, forKey: .continuousMode)
+        try values.encode(returnToClick, forKey: .returnToClick)
         try values.encode(scrollSpeed, forKey: .scrollSpeed)
         try values.encode(scrollKeys.rawValue, forKey: .scrollKeys)
         try values.encode(arrowLayerEnabled, forKey: .arrowLayerEnabled)

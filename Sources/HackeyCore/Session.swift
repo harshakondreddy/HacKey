@@ -32,6 +32,8 @@ public enum Effect: Sendable, Equatable {
     case focusScrollArea(index: Int)
     /// CoreGraphics convention: positive dy scrolls up, positive dx scrolls left.
     case scroll(dx: Int32, dy: Int32)
+    /// After a short pause, call `Session.autoClick(version:)` (used when Return is not needed to click).
+    case autoClick(version: Int)
 }
 
 public struct Response: Sendable, Equatable {
@@ -55,6 +57,8 @@ public struct Session: Sendable {
     public private(set) var query = ""
     public private(set) var labelBuffer = ""
     private var focus = 0
+    /// Bumped on every query change, so a pause timer from an older query does nothing.
+    private var queryVersion = 0
     /// False from activation until the scan results arrive.
     private var loaded = false
     /// A Return pressed before the scan finished; performed as soon as results arrive.
@@ -111,7 +115,7 @@ public struct Session: Sendable {
         if mode == .scroll, let index = focusedIndex {
             return [.focusScrollArea(index: index), .render]
         }
-        return [.render]
+        return [.render] + autoClickTimer()
     }
 
     @discardableResult
@@ -168,7 +172,7 @@ public struct Session: Sendable {
             guard !query.isEmpty else { return Response(consumed: true) }
             query.removeLast()
             applyQuery()
-            return Response(consumed: true, effects: [.render])
+            return Response(consumed: true, effects: [.render] + autoClickTimer())
         default:
             break
         }
@@ -201,7 +205,21 @@ public struct Session: Sendable {
         if settings.labelsOnlyMode, loaded, let index = items.firstIndex(where: { $0.label == query.lowercased() }) {
             return click(index, modifiers: press.modifiers)
         }
-        return Response(consumed: true, effects: [.render])
+        return Response(consumed: true, effects: [.render] + autoClickTimer())
+    }
+
+    /// With "Press Return to click" off: ask for a callback once typing pauses.
+    private mutating func autoClickTimer() -> [Effect] {
+        queryVersion += 1
+        guard !settings.returnToClick, !settings.labelsOnlyMode, loaded, !query.isEmpty else { return [] }
+        return [.autoClick(version: queryVersion)]
+    }
+
+    /// Clicks what Return would click, but only when it is clear: one match left, or the typed letters are its label.
+    public mutating func autoClick(version: Int) -> [Effect] {
+        guard mode == .click, loaded, version == queryVersion, !query.isEmpty, let index = focusedIndex,
+              visible.count == 1 || items[index].label == query.lowercased() else { return [] }
+        return click(index, modifiers: []).effects
     }
 
     private mutating func handleScroll(_ press: KeyPress) -> Response {

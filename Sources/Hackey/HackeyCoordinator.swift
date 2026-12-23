@@ -216,6 +216,8 @@ final class HackeyCoordinator {
                 performer.moveMouse(to: targets[index].point)
             case .scroll(let dx, let dy):
                 performer.scroll(deltaX: dx, deltaY: dy)
+            case .autoClick(let version):
+                DispatchQueue.main.asyncAfter(deadline: .now() + 0.4) { self.apply(self.session.autoClick(version: version)) }
             }
         }
     }

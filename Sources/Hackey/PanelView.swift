@@ -83,6 +83,8 @@ struct PanelView: View {
                 section("Click mode") {
                     toggleRow("Search by name", caption: "Type a name to jump to it. Off: only the letter labels work.",
                               isOn: Binding(get: { !model.settings.labelsOnlyMode }, set: { on in model.change { $0.labelsOnlyMode = !on } }))
+                    toggleRow("Press Return to click", caption: "Off: HacKey clicks by itself when one match is left and you stop typing. ⇧Return always right-clicks.",
+                              isOn: Binding(get: { model.settings.returnToClick }, set: { on in model.change { $0.returnToClick = on } }))
                     toggleRow("Continuous mode", caption: "Stay in Click mode after each click, until Esc.",
                               isOn: Binding(get: { model.settings.continuousMode }, set: { on in model.change { $0.continuousMode = on } }))
                 }

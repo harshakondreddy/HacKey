@@ -230,3 +230,47 @@ func scrollDirections(key: String, delta: (Int, Int)) {
     #expect(ijkl.handle(type("k")).effects == [.scroll(dx: 0, dy: -speed)])
     #expect(ijkl.handle(type("l")).effects == [.scroll(dx: -speed, dy: 0)])
 }
+
+private func autoSession(titles: [String]) -> Session {
+    var settings = Settings()
+    settings.returnToClick = false
+    var session = Session(settings: settings)
+    _ = session.handle(clickKey)
+    _ = session.load(titles.enumerated().map { Item(title: $0.element, role: "AXButton", label: Labels.letters(count: titles.count)[$0.offset]) })
+    return session
+}
+
+@Test func withoutReturnAUniqueNameClicksAfterThePause() {
+    var session = autoSession(titles: ["Downloads", "Documents", "Desktop"])
+    var effects = session.handle(type("d")).effects
+    effects += session.handle(type("e")).effects
+    effects += session.handle(type("s")).effects
+    let versions = effects.compactMap { effect -> Int? in if case .autoClick(let v) = effect { v } else { nil } }
+    #expect(versions.count == 3)
+    // An older timer does nothing; the latest one clicks the single match.
+    #expect(session.autoClick(version: versions[0]) == [])
+    let latest = versions[2]
+    #expect(session.visible == [2])
+    #expect(session.autoClick(version: latest).first == .click(index: 2, kind: .left))
+}
+
+@Test func withoutReturnSeveralMatchesWaitForMoreTyping() {
+    var session = autoSession(titles: ["Downloads", "Documents", "Desktop"])
+    _ = session.handle(type("d"))
+    let effects = session.handle(type("o")).effects // "do": two matches
+    guard case .autoClick(let version)? = effects.last else { Issue.record("no timer"); return }
+    #expect(session.autoClick(version: version) == [])
+}
+
+@Test func returnStillClicksAndShiftReturnRightClicksWithoutReturnToClick() {
+    var session = autoSession(titles: ["Downloads", "Documents"])
+    _ = session.handle(type("d"))
+    #expect(session.handle(KeyPress(key: "", keyCode: KeyCode.returnKey, modifiers: .shift)).effects.first == .click(index: 0, kind: .right))
+}
+
+@Test func returnToClickOnNeverSchedulesAnAutoClick() {
+    var session = Session()
+    _ = session.handle(clickKey)
+    _ = session.load([Item(title: "Downloads", role: "AXButton", label: "aa")])
+    #expect(!session.handle(type("d")).effects.contains { if case .autoClick = $0 { true } else { false } })
+}

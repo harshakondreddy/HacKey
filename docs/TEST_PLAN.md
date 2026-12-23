@@ -33,3 +33,4 @@ Drive the menu-bar panel (a popover) through Accessibility: press the status ite
 | Search by name off | Toggle; trigger; type a name, then a badge's letters | Names ignored; a complete label clicks at once |
 | Continuous mode | Toggle; trigger; type a label; type another label | Mode stays on and re-scans after each click; `Escape` leaves it |
 | Finder views | `Cmd+1/2/3/4` then `--dump-targets` | One label per item in icon, list and column view; no `AXRow`/`AXGroup` where an `AXOpenableName` exists |
+| Press Return to click off | Switch it off; trigger; type a name with one match (e.g. `frmt` in TextEdit); wait 0.4s | Clicks without Return; several matches wait; Return and ⇧Return still click / right-click |
