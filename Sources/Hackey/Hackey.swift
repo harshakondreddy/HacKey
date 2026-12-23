@@ -8,6 +8,14 @@ final class Hackey {
         // Line-buffered, so a redirected log shows events as they happen.
         setvbuf(stdout, nil, _IOLBF, 0)
         let app = NSApplication.shared
+        if let flag = CommandLine.arguments.firstIndex(of: "--write-iconset"), CommandLine.arguments.indices.contains(flag + 1) {
+            try? AppIcon.writeIconset(to: URL(fileURLWithPath: CommandLine.arguments[flag + 1]))
+            return
+        }
+        if let flag = CommandLine.arguments.firstIndex(of: "--write-icon-preview"), CommandLine.arguments.indices.contains(flag + 1) {
+            try? AppIcon.writePreview(to: URL(fileURLWithPath: CommandLine.arguments[flag + 1]))
+            return
+        }
         // Debug aid: print what a scan finds in the frontmost app, then exit.
         if CommandLine.arguments.contains("--dump-targets") {
             AXUIElementSetMessagingTimeout(AXUIElementCreateSystemWide(), 0.25)

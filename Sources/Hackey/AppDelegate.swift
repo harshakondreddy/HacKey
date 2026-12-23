@@ -25,8 +25,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSWind
 
     private func installMenuBarItem() {
         statusItem = NSStatusBar.system.statusItem(withLength: NSStatusItem.squareLength)
-        let image = NSImage(systemSymbolName: "keyboard", accessibilityDescription: "HacKey")
-        image?.isTemplate = true
+        let image = AppIcon.image(size: 20, template: true)
+        image.accessibilityDescription = "HacKey"
         statusItem?.button?.image = image
 
         let menu = NSMenu()
