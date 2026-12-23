@@ -35,6 +35,12 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
+          # Never overwrite a release that already exists (e.g. one uploaded by hand): the runner's
+          # files stay available as the "HacKey" workflow artifact instead.
+          if gh release view "$GITHUB_REF_NAME" >/dev/null 2>&1; then
+            echo "Release $GITHUB_REF_NAME already exists; leaving its files untouched."
+            exit 0
+          fi
           gh release create "$GITHUB_REF_NAME" dist/* \
             --title "HacKey ${GITHUB_REF_NAME#v}" \
             --notes-file docs/RELEASE_NOTES.md
