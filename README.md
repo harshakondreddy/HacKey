@@ -2,7 +2,7 @@
 
 Click, scroll and move the cursor on a Mac without leaving the keyboard. HacKey puts small letter labels on everything clickable in the app in front of you (and in the menu bar, open menus, status icons and the Dock). Type a name or a label, press Return, done. Think Shortcat, Vimium or Homerow, for every app.
 
-**[⬇ Download the latest release (HacKey-0.3.0.dmg)](https://github.com/harshakondreddy/HacKey/releases/latest)**, open it and drag HacKey to Applications. Every release file is listed on the [Releases page](https://github.com/harshakondreddy/HacKey/releases).
+**[⬇ Download the latest release (HacKey.dmg)](https://github.com/harshakondreddy/HacKey/releases/latest)**, open it and drag HacKey to Applications. Every release file is listed on the [Releases page](https://github.com/harshakondreddy/HacKey/releases).
 
 - **Fast:** a scan takes roughly 50 to 500 ms, depending on the app.
 - **Fuzzy:** `dwnlds` finds *Downloads*, `ss` finds *System Settings*.

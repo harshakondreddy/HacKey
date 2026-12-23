@@ -236,6 +236,8 @@ final class HackeyCoordinator {
         scanner.refreshScreens()
         let scanner = scanner
         let maxTargets = session.settings.maxTargets
+        let waitForMenu = expectMenu && mode == .click
+        expectMenu = false
         let start = DispatchTime.now()
         // The scan makes thousands of IPC calls; on the main thread it would freeze the keyboard tap.
         DispatchQueue.global(qos: .userInteractive).async {
@@ -253,6 +255,14 @@ final class HackeyCoordinator {
                 if targets.count < 40, let app = NSWorkspace.shared.frontmostApplication, scanner.isChromium(app) {
                     scanner.prepare(app)
                     Thread.sleep(forTimeInterval: 0.45)
+                    targets = scanner.scanClickableTargetsResult(maxCount: maxTargets, intensity: .fast).targets
+                }
+            }
+            // Web apps open their context menu a beat after the click: looking too early labels the
+            // page underneath instead. Look again a couple of times until menu items show up.
+            if waitForMenu {
+                for _ in 0..<3 where !targets.contains(where: { $0.role == "AXMenuItem" }) {
+                    Thread.sleep(forTimeInterval: 0.25)
                     targets = scanner.scanClickableTargetsResult(maxCount: maxTargets, intensity: .fast).targets
                 }
             }
@@ -276,7 +286,11 @@ final class HackeyCoordinator {
         overlay.show(targets: visible, focusedID: focused, mode: session.mode, query: session.query)
     }
 
+    /// Set by a right-click; the next scan waits (briefly) for the context menu to appear.
+    private var expectMenu = false
+
     private func click(_ target: HintTarget, kind: ClickKind) {
+        expectMenu = kind == .right
         print("[Hackey] click \(kind) label '\(target.label)' \(target.role) '\(target.title.prefix(40))' at \(Int(target.point.x)),\(Int(target.point.y))")
         // The label belongs to this exact element, so use its own action when it has one.
         switch kind {

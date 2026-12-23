@@ -1,3 +1,7 @@
+## What's new in 0.3.1
+- The overlay no longer shows the "Hackey • CLICK • count" box; only what you type appears.
+- Right-click (⇧Return) now works in Notion, VS Code and other web-based apps, and after it HacKey waits for the context menu to appear so its items get labels.
+
 ## Install
 
 1. Download `HacKey-<version>.dmg` (or the `.zip`) below, open it and drag **HacKey** to **Applications**.
