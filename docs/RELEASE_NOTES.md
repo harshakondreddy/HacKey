@@ -1,6 +1,11 @@
-## What's new in 0.3.1
-- The overlay no longer shows the "Hackey • CLICK • count" box; only what you type appears.
-- Right-click (⇧Return) now works in Notion, VS Code and other web-based apps, and after it HacKey waits for the context menu to appear so its items get labels.
+## What's new in 0.3.2
+- **New look:** grouped glass-style cards with icons in the settings panel, soft keycap label badges, a green ring around the highlighted item, and the typed text in a pill at the bottom.
+- **Appearance:** System / Light / Dark switch at the top of the panel; badges and panel follow it.
+- **Bigger label letters:** new Label size setting (Small, Medium, Large; Medium by default).
+- **Caps Lock works as Option:** optional switch in the panel (uses macOS's own `hidutil`, no extra permission).
+- The panel now closes when you click outside it.
+- Right-click (⇧Return) works in Notion, VS Code and other web-based apps; the labels move to the context menu once it opens.
+- The "Hackey • CLICK • count" box is gone.
 
 ## Install
 

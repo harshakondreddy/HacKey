@@ -51,7 +51,7 @@ To open it:
 3. Prefer Terminal? One line does the same: `xattr -dr com.apple.quarantine /Applications/HacKey.app`, then open HacKey as usual.
 4. When HacKey asks, turn it on under **Privacy & Security → Accessibility** (macOS 27.3 and later: **System & App Protection Override**).
 
-You only do this once per install. After an update you also need to switch HacKey off and on again in the Accessibility list, because the unsigned build looks like a new app to macOS. Want proof of what you downloaded? Run `shasum -a 256 HacKey-0.3.0.dmg` and compare with `SHA256SUMS` on the Releases page, or read the code and build it yourself (see [Set up from scratch](#set-up-from-scratch)).
+You only do this once per install. After an update you also need to switch HacKey off and on again in the Accessibility list, because the unsigned build looks like a new app to macOS. Want proof of what you downloaded? Run `shasum -a 256 HacKey-<version>.dmg` and compare with `SHA256SUMS` on the Releases page, or read the code and build it yourself (see [Set up from scratch](#set-up-from-scratch)).
 
 ## Using it
 
