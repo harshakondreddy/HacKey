@@ -57,14 +57,26 @@ final class PanelModel: ObservableObject {
 
     func setLaunchAtLogin(_ on: Bool) {
         // Only works from the packaged app; a bare executable throws.
+        var problem: String?
         do {
             if on { try SMAppService.mainApp.register() } else { try SMAppService.mainApp.unregister() }
-            // Turned off by the user in System Settings earlier: only they can allow it again, so take them there.
-            if on, SMAppService.mainApp.status == .requiresApproval { SMAppService.openSystemSettingsLoginItems() }
         } catch {
+            problem = "\(error.localizedDescription) (\((error as NSError).domain) \((error as NSError).code))"
             print("[Hackey] launch at login failed: \(error)")
         }
-        launchAtLogin = SMAppService.mainApp.status == .enabled
+        let status = SMAppService.mainApp.status
+        launchAtLogin = status == .enabled
+        // Turned off by the user in System Settings earlier: only they can allow it again, so take them there.
+        if on, status == .requiresApproval {
+            SMAppService.openSystemSettingsLoginItems()
+        } else if on != launchAtLogin {
+            // Never let the switch just flip back without saying why.
+            let alert = NSAlert()
+            alert.messageText = on ? "HacKey could not be set to open at login" : "HacKey could not be removed from login items"
+            alert.informativeText = "\(problem ?? "macOS gave no reason (status \(status.rawValue)).")\n\nRunning from: \(Bundle.main.bundlePath)"
+            NSApp.activate(ignoringOtherApps: true)
+            alert.runModal()
+        }
     }
 
     func restoreDefaults() {
