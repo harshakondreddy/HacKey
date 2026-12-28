@@ -22,7 +22,7 @@ Never commit certificates, passwords or a personal settings file.
 2. Merge to `main`, set `VERSION`, `CHANGELOG.md` and `docs/RELEASE_NOTES.md`.
 3. `git tag vX.Y.Z && git push origin vX.Y.Z`. The Release workflow publishes it.
 
-Without the signing secrets the release is ad-hoc signed, and users lose the Accessibility grant when they update. `release.yml` uses the `macos-26` (arm64) runner, which has had capacity shortages; CI uses `macos-26-intel`.
+Without the signing secrets the release is ad-hoc signed, and users lose the Accessibility grant when they update. Both workflows use `macos-26-intel`, because the arm64 runner has had capacity shortages; the release is built for arm64 (`HACKEY_ARCH`).
 
 ## Decisions and why
 | Decision | Reason |

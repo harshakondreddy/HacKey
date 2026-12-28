@@ -12,7 +12,8 @@ permissions:
 
 jobs:
   build:
-    runs-on: macos-26
+    # Intel runners start quickly; the arm64 ones have left releases queued. The app is still built for Apple silicon.
+    runs-on: macos-26-intel
     timeout-minutes: 30
     steps:
       - uses: actions/checkout@v4
@@ -36,6 +37,8 @@ jobs:
             echo "::warning::No signing secret: this build is ad-hoc signed and updating loses the Accessibility grant."
           fi
       - name: Package
+        env:
+          HACKEY_ARCH: arm64
         run: scripts/package.sh
       - name: Keep the files
         uses: actions/upload-artifact@v4
