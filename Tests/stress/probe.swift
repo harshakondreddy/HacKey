@@ -125,15 +125,25 @@ func tap(_ code: CGKeyCode, _ flags: CGEventFlags = []) {
         e.flags = flags; e.post(tap: .cghidEventTap); Thread.sleep(forTimeInterval: 0.05)
     }
 }
+let logURL = URL(fileURLWithPath: outDir + "/hackey.log")
+let logStart = (try? String(contentsOf: logURL, encoding: .utf8))?.count ?? 0
+func snap(_ name: String) {
+    let p = Process(); p.executableURL = URL(fileURLWithPath: "/usr/sbin/screencapture")
+    p.arguments = ["-x", outDir + "/" + name + ".png"]
+    try? p.run(); p.waitUntilExit()
+}
 DispatchQueue.global().async {
     Thread.sleep(forTimeInterval: 2)
+    snap("menu-open")
     tap(40, [.maskCommand, .maskShift]); Thread.sleep(forTimeInterval: 2) // label the open menu
+    snap("menu-labelled")
     for c: CGKeyCode in [12, 32, 31, 40, 40, 0] { tap(c); Thread.sleep(forTimeInterval: 0.1) } // q u o k k a
     tap(36); Thread.sleep(forTimeInterval: 2)
     tap(53); Thread.sleep(forTimeInterval: 0.3); tap(53)
 }
 press(ret, [.maskShift], wait: 1)
 pump(9)
+print("menu log: " + String(((try? String(contentsOf: logURL, encoding: .utf8)) ?? "").dropFirst(logStart)).replacingOccurrences(of: "\n", with: " | "))
 report(picker.picked == "quokka", "menu item below the window can be picked", "picked='\(picker.picked)'")
 zebra.menu = nil
 zebra.frame = NSRect(x: 60, y: 60, width: 160, height: 40)
@@ -157,10 +167,13 @@ clickZebra("after-hammering")
 let chrome = "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome"
 if FileManager.default.fileExists(atPath: chrome) {
     window.orderOut(nil)
-    let p = Process(); p.executableURL = URL(fileURLWithPath: "/usr/bin/open")
-    p.arguments = ["-na", "Google Chrome", "--args", "--user-data-dir=\(NSTemporaryDirectory())probe-chrome", "--no-first-run", "--no-default-browser-check", "chrome://newtab"]
-    try? p.run(); pump(10)
-    let browser = NSRunningApplication.runningApplications(withBundleIdentifier: "com.google.Chrome").last
+    let p = Process(); p.executableURL = URL(fileURLWithPath: "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome")
+    p.arguments = ["--user-data-dir=\(NSTemporaryDirectory())probe-chrome", "--no-first-run", "--no-default-browser-check", "chrome://newtab"]
+    p.standardOutput = FileHandle.nullDevice; p.standardError = FileHandle.nullDevice
+    do { try p.run() } catch { print("chrome did not start: \(error)") }
+    pump(20)
+    let browser = NSRunningApplication(processIdentifier: p.processIdentifier)
+    print("chrome running=\(p.isRunning) registered=\(browser != nil) policy=\(browser?.activationPolicy.rawValue ?? -1)")
     if let browser {
         AXUIElementSetAttributeValue(AXUIElementCreateApplication(browser.processIdentifier), kAXFrontmostAttribute as CFString, kCFBooleanTrue)
     }
@@ -280,4 +293,4 @@ if let original { try? original.write(to: settingsURL) }
 
 hackey.terminate()
 print("stress failures: \(failures)")
-exit(0)
+exit(failures == 0 ? 0 : 1)

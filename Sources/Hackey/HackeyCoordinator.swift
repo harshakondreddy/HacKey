@@ -108,8 +108,8 @@ final class HackeyCoordinator {
         var updated = current
         if slot == .click {
             updated.clickPrimary = combo
-            // The hidden second click shortcut must not block or shadow the new one.
-            if updated.clickSecondary.conflicts(with: combo) { updated.clickSecondary = combo }
+            // A shortcut of your own replaces both defaults: the old alternate must not stay live unseen.
+            updated.clickSecondary = combo
         } else {
             updated.scroll = combo
         }

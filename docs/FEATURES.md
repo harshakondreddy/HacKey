@@ -16,7 +16,7 @@ Goal: do everything from the keyboard, without moving a hand to the mouse or the
 
 ## Features
 
-**Click mode** (default shortcut ⇧⌘K, also ⌥⌘K): labels every clickable thing on screen: the front app's window, its menu bar and open menus, other apps' menu-bar icons, the Dock.
+**Click mode** (default shortcut ⇧⌘K, and ⌥⌘K until you set your own): labels every clickable thing on screen: the front app's window, its menu bar and open menus, other apps' menu-bar icons, the Dock.
 - Type letters that match a name (fuzzy: `dwnlds` finds Downloads) or a label, then Return.
 - ⇧Return right-clicks, ⌘Return command-clicks, Return on a Finder file name double-clicks (opens it).
 - Tab / Shift-Tab / Ctrl-Y move the highlight. ⌥+letters pick a label directly. Delete edits. Esc leaves.

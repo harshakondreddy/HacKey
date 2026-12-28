@@ -14,7 +14,7 @@ Click, scroll and move the cursor on a Mac without leaving the keyboard. HacKey 
 - **One permission:** Accessibility. No screen recording, no input monitoring, no telemetry. The network is used only when you click Check for Updates.
 - **Lives in the menu bar:** every setting is a switch or pop-up in one panel.
 
-> Status: early release (0.3). Accessibility coverage varies by app; see [Known limits](#known-limits).
+> Status: early release (0.4). Accessibility coverage varies by app; see [Known limits](#known-limits).
 
 ## Screenshots
 
@@ -62,7 +62,7 @@ You only do this once per install. After an update you also need to switch HacKe
 
 | Action | Default shortcut |
 |---|---|
-| Click mode on/off | `⇧⌘K` (also `⌥⌘K`) |
+| Click mode on/off | `⇧⌘K` (also `⌥⌘K` until you set your own) |
 | Scroll mode on/off | `⇧⌘J` |
 
 ### Click mode
@@ -197,7 +197,7 @@ scripts/build-app.sh   # build/HacKey.app, a menu-bar app
 scripts/package.sh     # dist/HacKey-<version>.dmg + .zip + SHA256SUMS
 ```
 
-**Keep the Accessibility grant across rebuilds:** `build-app.sh` signs with a certificate named “HacKey Local Signing” if you have one (Keychain Access → Certificate Assistant → Create a Certificate → type *Code Signing*), or any identity in `HACKEY_SIGN_IDENTITY`. Without one it signs ad-hoc and macOS forgets the grant each rebuild. `package.sh` always signs ad-hoc so release files do not depend on your machine.
+**Keep the Accessibility grant across rebuilds:** `build-app.sh` signs with a certificate named “HacKey Local Signing” if you have one (Keychain Access → Certificate Assistant → Create a Certificate → type *Code Signing*), or any identity in `HACKEY_SIGN_IDENTITY`. Without one it signs ad-hoc and macOS forgets the grant each rebuild. `package.sh` signs ad-hoc unless `HACKEY_SIGN_IDENTITY` is set.
 
 Quit a running HacKey (menu-bar icon → right-click → Quit) before relaunching a new build: a second copy quits at once.
 
@@ -208,7 +208,7 @@ Quit a running HacKey (menu-bar icon → right-click → Quit) before relaunchin
 | `scripts/e2e.sh` | The real app against a fixture window | macOS desktop, Accessibility for the built binaries |
 | `scripts/e2e-app.sh` | The same, packaged as an app | Accessibility for `.build/HackeyE2E.app` |
 
-CI (`.github/workflows/ci.yml`) runs them on every pull request. See [docs/TEST_PLAN.md](docs/TEST_PLAN.md) (manual cases per app) and [docs/BUGS.md](docs/BUGS.md) (every bug found and its fix).
+CI (`.github/workflows/ci.yml`) runs them when started from the Actions tab. See [docs/TEST_PLAN.md](docs/TEST_PLAN.md) (manual cases per app) and [docs/BUGS.md](docs/BUGS.md) (every bug found and its fix).
 
 ## Releasing
 The pipeline in `.github/workflows/release.yml` builds, tests, packages and publishes a release:
