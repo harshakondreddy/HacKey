@@ -39,6 +39,8 @@ sleep 3
 codesign --verify -R="$(cat "$work/requirement")" "$app" || fail "updated app no longer satisfies the original requirement"
 pgrep -f "$app/Contents/MacOS/Hackey" >/dev/null || fail "updated app was not relaunched"
 pkill -f "$app/Contents/MacOS/Hackey" || true
+sleep 2
+! pgrep -f "$app/Contents/MacOS/Hackey" >/dev/null || fail "HacKey ignored the quit signal"
 echo "PASS update installs, relaunches and keeps the signing identity"
 
 if HACKEY_UPDATE_FEED="$(feed 1.0.2 "$work/other/HacKey.app")" "$app/Contents/MacOS/Hackey" --update-now; then

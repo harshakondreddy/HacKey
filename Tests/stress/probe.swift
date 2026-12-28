@@ -44,6 +44,11 @@ let app = NSApplication.shared
 app.setActivationPolicy(.regular)
 app.finishLaunching()
 let target = Target()
+let white = URL(fileURLWithPath: "\(outDir)/white.tiff")
+let sheet = NSImage(size: NSSize(width: 64, height: 64))
+sheet.lockFocus(); NSColor.white.setFill(); NSRect(x: 0, y: 0, width: 64, height: 64).fill(); sheet.unlockFocus()
+try? sheet.tiffRepresentation!.write(to: white)
+for screen in NSScreen.screens { try? NSWorkspace.shared.setDesktopImageURL(white, for: screen, options: [:]) }
 func makeWindow(_ frame: NSRect) -> NSWindow {
     let w = NSWindow(contentRect: frame, styleMask: [.titled, .resizable], backing: .buffered, defer: false)
     w.title = "Probe"

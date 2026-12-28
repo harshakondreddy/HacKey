@@ -10,6 +10,7 @@ clang -fobjc-arc -framework Foundation -framework CoreGraphics -o "$work/vdispla
 scripts/ci-grant-accessibility.sh "$work/probe" "$bin/Hackey" /bin/bash
 # Light theme on a white wallpaper, the setup that was reported as washed out.
 defaults delete -g AppleInterfaceStyle 2>/dev/null
+pkill -9 -x Hackey 2>/dev/null
 "$work/vdisplay" & vd=$!
 sleep 4
 "$work/probe" "$bin/Hackey" "$work"

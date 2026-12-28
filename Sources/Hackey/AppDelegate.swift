@@ -28,7 +28,13 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate {
         signalSources = [SIGTERM, SIGINT].map { number in
             signal(number, SIG_IGN)
             let source = DispatchSource.makeSignalSource(signal: number, queue: .main)
-            source.setEventHandler { MainActor.assumeIsolated { NSApp.terminate(nil) } }
+            // Not NSApp.terminate: that does nothing while an alert is open.
+            source.setEventHandler { [weak self] in
+                MainActor.assumeIsolated {
+                    self?.coordinator.shutDown()
+                    exit(0)
+                }
+            }
             source.resume()
             return source
         }
