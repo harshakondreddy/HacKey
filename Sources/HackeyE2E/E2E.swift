@@ -108,7 +108,8 @@ func drive(_ fixture: Fixture, hackeyPath: String) {
         print("::error::could not launch Hackey: \(error)")
         exit(1)
     }
-    settle(3)
+    // The fixture takes a while to become the front app on a busy CI machine.
+    settle(5)
 
     func check(_ name: String, _ body: () -> String?) {
         onMain { fixture.reset() }

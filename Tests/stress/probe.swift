@@ -99,6 +99,45 @@ for (i, screen) in NSScreen.screens.enumerated().dropFirst() {
     clickZebra("display\(i)")
 }
 
+// 2b. a context menu much taller than its window: every item must get a label
+final class Picker: NSObject {
+    var picked = ""
+    @objc func pick(_ item: NSMenuItem) { picked = item.title }
+}
+let picker = Picker()
+let menu = NSMenu()
+for name in ["alpha", "bravo", "delta", "echo", "golf", "hotel", "india", "kilo", "lima", "mike", "oscar", "papa", "romeo", "sierra", "tango", "quokka"] {
+    let item = NSMenuItem(title: name, action: #selector(Picker.pick(_:)), keyEquivalent: "")
+    item.target = picker
+    menu.addItem(item)
+}
+window.setFrame(NSRect(x: 300, y: 600, width: 300, height: 140), display: true)
+let zebra = window.contentView!.subviews.compactMap { $0 as? NSButton }.first!
+zebra.frame = NSRect(x: 20, y: 60, width: 160, height: 40)
+zebra.menu = menu
+focus(window)
+clickMode()
+for c: CGKeyCode in [6, 14, 11, 15, 0] { press(c) }
+// The open menu blocks this thread, so the keys for it are sent from another one.
+func tap(_ code: CGKeyCode, _ flags: CGEventFlags = []) {
+    for down in [true, false] {
+        let e = CGEvent(keyboardEventSource: nil, virtualKey: code, keyDown: down)!
+        e.flags = flags; e.post(tap: .cghidEventTap); Thread.sleep(forTimeInterval: 0.05)
+    }
+}
+DispatchQueue.global().async {
+    Thread.sleep(forTimeInterval: 2)
+    tap(40, [.maskCommand, .maskShift]); Thread.sleep(forTimeInterval: 2) // label the open menu
+    for c: CGKeyCode in [12, 32, 31, 40, 40, 0] { tap(c); Thread.sleep(forTimeInterval: 0.1) } // q u o k k a
+    tap(36); Thread.sleep(forTimeInterval: 2)
+    tap(53); Thread.sleep(forTimeInterval: 0.3); tap(53)
+}
+press(ret, [.maskShift], wait: 1)
+pump(9)
+report(picker.picked == "quokka", "menu item below the window can be picked", "picked='\(picker.picked)'")
+zebra.menu = nil
+zebra.frame = NSRect(x: 60, y: 60, width: 160, height: 40)
+
 // 3. hammering: rapid toggles, junk keys, mode switches
 for i in 0..<150 {
     press(40, [.maskCommand, .maskShift], wait: 0.005)
@@ -122,7 +161,10 @@ if FileManager.default.fileExists(atPath: chrome) {
     p.arguments = ["-na", "Google Chrome", "--args", "--user-data-dir=\(NSTemporaryDirectory())probe-chrome", "--no-first-run", "--no-default-browser-check", "chrome://newtab"]
     try? p.run(); pump(10)
     let browser = NSRunningApplication.runningApplications(withBundleIdentifier: "com.google.Chrome").last
-    browser?.activate(options: []); pump(2)
+    if let browser {
+        AXUIElementSetAttributeValue(AXUIElementCreateApplication(browser.processIdentifier), kAXFrontmostAttribute as CFString, kCFBooleanTrue)
+    }
+    pump(2)
     var front: CFTypeRef?
     if let browser {
         AXUIElementCopyAttributeValue(AXUIElementCreateApplication(browser.processIdentifier), kAXFocusedWindowAttribute as CFString, &front)
@@ -171,7 +213,14 @@ func find(_ e: AXUIElement, _ label: String, _ depth: Int = 0) -> AXUIElement? {
     }
     return nil
 }
+func panelButton() -> AXUIElement? {
+    let app = AXUIElementCreateApplication(pid)
+    let windows = attribute(app, kAXWindowsAttribute as String) as? [AXUIElement] ?? []
+    let roots = windows + (attribute(app, kAXChildrenAttribute as String) as? [AXUIElement] ?? [])
+    return roots.lazy.compactMap({ find($0, "Click mode shortcut") }).first
+}
 func openPanel() {
+    if panelButton() != nil { return }
     guard let bar = attribute(ax, "AXExtrasMenuBar"), let item = (attribute(bar as! AXUIElement, kAXChildrenAttribute as String) as? [AXUIElement])?.first else { return }
     AXUIElementPerformAction(item, kAXPressAction as CFString)
     pump(1.5)
@@ -193,10 +242,7 @@ func saved() -> [String: Any] {
 }
 func record(_ name: String, _ codes: [CGKeyCode], _ flags: CGEventFlags, accepted: Bool) {
     openPanel()
-    let app = AXUIElementCreateApplication(pid)
-    let windows = attribute(app, kAXWindowsAttribute as String) as? [AXUIElement] ?? []
-    let roots = windows + (attribute(app, kAXChildrenAttribute as String) as? [AXUIElement] ?? [])
-    guard let button = roots.lazy.compactMap({ find($0, "Click mode shortcut") }).first else {
+    guard let button = panelButton() else {
         report(false, "record \(name)", "shortcut button not found in the panel"); press(esc); return
     }
     let before = saved() as NSDictionary
@@ -218,10 +264,15 @@ window.setFrame(NSRect(x: 200, y: 200, width: 500, height: 300), display: true)
 focus(window)
 let all: CGEventFlags = [.maskCommand, .maskShift, .maskAlternate, .maskControl]
 record("four modifiers + K", [40], all, accepted: true)
-record("⌘⇧ + K + J + L", [40, 38, 37], [.maskCommand, .maskShift], accepted: true)
-chord([37, 38, 40], [.maskCommand, .maskShift]); pump(1.5) // any order
+record("⌘⌃ + K + J + L", [40, 38, 37], [.maskCommand, .maskControl], accepted: true)
+chord([37, 38, 40], [.maskCommand, .maskControl]); pump(1.5) // any order
 report(!overlays(pid).isEmpty, "three-key shortcut opens click mode")
+let before = target.clicks
+for c: CGKeyCode in [6, 14, 11, 15, 0] { press(c) }
+press(ret, wait: 1)
+report(target.clicks == before + 1, "three-key shortcut: the click lands", "clicks \(before)->\(target.clicks)")
 press(esc, wait: 0.5)
+record("⌘⇧ chord containing the scroll shortcut", [40, 38], [.maskCommand, .maskShift], accepted: false)
 record("⌘Q", [12], .maskCommand, accepted: false)
 record("the scroll shortcut", [38], [.maskCommand, .maskShift], accepted: false)
 record("four ordinary keys", [0, 1, 2, 3], [.maskCommand, .maskControl], accepted: false)
