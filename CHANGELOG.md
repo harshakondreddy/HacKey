@@ -2,7 +2,7 @@
 
 All notable changes. Versions follow `VERSION`; each has a matching GitHub release.
 
-## Unreleased
+## 0.4.1
 - If "Open at login" cannot be switched on, HacKey now says why instead of the switch just flipping back.
 
 ## 0.4.0
