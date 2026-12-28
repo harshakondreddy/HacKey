@@ -242,4 +242,4 @@ See [CONTRIBUTING.md](CONTRIBUTING.md) to report a problem or send a change, [SE
 Inspired by [Shortcat](https://shortcat.app), [Vimium](https://github.com/philc/vimium), [vimac](https://github.com/nchudleigh/vimac) and [Homerow](https://www.homerow.app).
 
 ## License
-No license file yet: add one (for example MIT) before inviting contributions.
+[MIT](LICENSE)
