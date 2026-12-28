@@ -7,7 +7,13 @@ var failures = 0
 func report(_ ok: Bool, _ name: String, _ detail: String = "") {
     if ok { print("PASS \(name) \(detail)") } else { failures += 1; print("::error title=STRESS \(name)::\(detail)") }
 }
-func pump(_ s: Double) { RunLoop.main.run(until: Date(timeIntervalSinceNow: s)) }
+// Dequeue and dispatch events, or synthetic mouse clicks on our own window are never delivered.
+func pump(_ s: Double) {
+    let end = Date(timeIntervalSinceNow: s)
+    repeat {
+        if let e = NSApplication.shared.nextEvent(matching: .any, until: end, inMode: .default, dequeue: true) { NSApp.sendEvent(e) }
+    } while Date() < end
+}
 func press(_ code: CGKeyCode, _ flags: CGEventFlags = [], wait: Double = 0.05) {
     for down in [true, false] {
         let e = CGEvent(keyboardEventSource: nil, virtualKey: code, keyDown: down)!
@@ -72,6 +78,7 @@ func focus(_ w: NSWindow) { NSApp.activate(ignoringOtherApps: true); w.makeKeyAn
 func clickZebra(_ name: String) {
     let before = target.clicks
     clickMode()
+    for _ in 0..<10 where overlays(pid).isEmpty { pump(0.5) }
     let seen = overlays(pid)
     shot(name)
     report(!seen.isEmpty, "\(name): labels visible on the active Space", "overlays=\(seen)")
@@ -178,9 +185,18 @@ if FileManager.default.fileExists(atPath: chrome) {
         AXUIElementSetAttributeValue(AXUIElementCreateApplication(browser.processIdentifier), kAXFrontmostAttribute as CFString, kCFBooleanTrue)
     }
     pump(2)
+    // Chrome only builds its accessibility tree once something asks for it.
     var front: CFTypeRef?
     if let browser {
-        AXUIElementCopyAttributeValue(AXUIElementCreateApplication(browser.processIdentifier), kAXFocusedWindowAttribute as CFString, &front)
+        let element = AXUIElementCreateApplication(browser.processIdentifier)
+        AXUIElementSetAttributeValue(element, "AXEnhancedUserInterface" as CFString, kCFBooleanTrue)
+        for _ in 0..<10 where front == nil {
+            pump(1)
+            var list: CFTypeRef?
+            let error = AXUIElementCopyAttributeValue(element, kAXWindowsAttribute as CFString, &list)
+            front = (list as? [AXUIElement])?.first
+            if front == nil { print("chrome windows: error \(error.rawValue)") }
+        }
     }
     if let front { AXUIElementSetAttributeValue(front as! AXUIElement, "AXFullScreen" as CFString, kCFBooleanTrue) }
     pump(5)

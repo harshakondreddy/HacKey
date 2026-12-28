@@ -340,8 +340,12 @@ final class HackeyCoordinator {
                 // An Electron/Chromium app that was never looked at yet shows only its menu bar at first.
                 if targets.count < 40, let app = NSWorkspace.shared.frontmostApplication, scanner.isChromium(app) {
                     scanner.prepare(app)
-                    Thread.sleep(forTimeInterval: 0.45)
-                    targets = scanner.scanClickableTargetsResult(maxCount: maxTargets, intensity: .fast).targets
+                    // The first time, the page's tree can take seconds to appear: look until it does.
+                    let before = targets.count
+                    for _ in 0..<4 where targets.count < before + 5 && scanner.isWanted(requested) {
+                        Thread.sleep(forTimeInterval: 0.45)
+                        targets = scanner.scanClickableTargetsResult(maxCount: maxTargets, intensity: .fast).targets
+                    }
                 }
             }
             // Web apps open their context menu a beat after the click: looking too early labels the
