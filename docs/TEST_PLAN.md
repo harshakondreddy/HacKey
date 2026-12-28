@@ -17,6 +17,8 @@
 | Mouse click while active | Activate, click elsewhere | Overlay gone, typing works |
 | Chrome / VS Code | Activate click mode | Links and buttons are labelled |
 | Finder icon view | Label an icon | Opens (double-click) |
+| Full-screen Chrome | New tab, full screen, press the shortcut | Labels on the page, not on another Space |
+| Long context menu | Short Finder window, right-click a folder near the top | Items past the window edge are labelled |
 | Unplug display while active | Activate, unplug | No stray overlay |
 
 ## Finder and system targets (manual, needs Accessibility)
