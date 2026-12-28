@@ -15,34 +15,61 @@ final class HackeyCoordinator {
     private var session = Session()
     private var targets: [HintTarget] = []
     /// Bumped on every scan and hide, so a superseded scan is discarded.
-    private var generation = 0
+    private var generation = 0 {
+        didSet { scanner.want(generation) }
+    }
 
     private lazy var hotkeys = HotkeyMonitor(
         onKey: { [weak self] press in self?.handle(press) ?? false },
-        onMouseDown: { [weak self] in self?.cancel() }
+        onMouseDown: { [weak self] in self?.cancel() },
+        onOptionTap: { [weak self] in self?.optionTapped() },
+        onKeyUp: { [weak self] code in self?.finishRecording(released: code) }
     )
 
     func start() {
         // A hung target app must not stall keyboard handling.
         AXUIElementSetMessagingTimeout(AXUIElementCreateSystemWide(), 0.25)
         session.settings = SettingsFile.load(from: settingsURL)
+        if session.settings.typingScrollTakes(session.settings.clickSecondary) {
+            session.settings.clickSecondary = session.settings.clickPrimary
+        }
         applyAppearanceAndKeys()
         hotkeys.start()
-        scanner.refreshScreens()
         if let app = NSWorkspace.shared.frontmostApplication, permissions.isTrusted(for: nil) {
             let scanner = scanner
-            DispatchQueue.global(qos: .utility).async { scanner.warmUp(frontmost: app) }
+            let screens = AXElementScanner.currentScreens()
+            scanner.queue.async {
+                scanner.apply(screens)
+                scanner.warmUp(frontmost: app)
+            }
+        }
+
+        // Labels drawn for one Space or monitor layout mean nothing on another.
+        let workspace = NSWorkspace.shared.notificationCenter
+        let stale: [(NotificationCenter, Notification.Name)] = [
+            (workspace, NSWorkspace.willSleepNotification),
+            (workspace, NSWorkspace.sessionDidResignActiveNotification),
+            (.default, NSApplication.didChangeScreenParametersNotification),
+        ]
+        for (center, name) in stale {
+            center.addObserver(forName: name, object: nil, queue: .main) { [weak self] _ in
+                MainActor.assumeIsolated { self?.cancel() }
+            }
+        }
+
+        workspace.addObserver(forName: NSWorkspace.activeSpaceDidChangeNotification, object: nil, queue: .main) { [weak self] _ in
+            MainActor.assumeIsolated { self?.follow() }
         }
 
         NSWorkspace.shared.notificationCenter.addObserver(
             forName: NSWorkspace.didActivateApplicationNotification, object: nil, queue: .main
         ) { [weak self] _ in
             MainActor.assumeIsolated {
-                self?.cancel()
+                self?.follow()
                 guard let self, let app = NSWorkspace.shared.frontmostApplication,
                       app.bundleIdentifier != Bundle.main.bundleIdentifier, self.permissions.isTrusted(for: nil) else { return }
                 let scanner = self.scanner
-                DispatchQueue.global(qos: .utility).async { scanner.prepare(app) }
+                scanner.queue.async { scanner.prepare(app) }
             }
         }
     }
@@ -53,18 +80,70 @@ final class HackeyCoordinator {
 
     var settings: Settings { session.settings }
 
-    enum ShortcutSlot { case click, scroll }
+    enum ShortcutSlot { case click, scroll, scrollUp, scrollDown }
 
     /// While set, the next key press with a modifier (or a function key) becomes that shortcut. Esc cancels.
     /// The global tap captures it, so no window has to be focused.
     var recordingSlot: ShortcutSlot? {
-        didSet { onRecordingChange?(recordingSlot) }
+        didSet {
+            recorded = []
+            if recordingSlot != nil { recordingHint = nil }
+            onRecordingChange?(recordingSlot)
+        }
+    }
+    /// Why the last attempt was refused, shown in the panel.
+    private(set) var recordingHint: String?
+    /// Keys held so far during a capture; the shortcut is taken when one is released.
+    private var recorded: [KeyPress] = []
+
+    private func finishRecording(released code: UInt16) {
+        guard let slot = recordingSlot, let first = recorded.first, recorded.contains(where: { $0.keyCode == code }) else { return }
+        let modifiers = recorded.reduce(into: Modifiers()) { $0.formUnion($1.modifiers) }
+        let combo = KeyCombo(key: first.latin, keyCode: first.keyCode, modifiers: modifiers,
+                             extraKeyCodes: recorded.dropFirst().map(\.keyCode))
+        let current = session.settings
+        let typing = slot == .scrollUp || slot == .scrollDown
+        var others: [KeyCombo]
+        switch slot {
+        case .click: others = [current.scroll]
+        case .scroll: others = [current.clickPrimary, current.clickSecondary]
+        case .scrollUp: others = [current.clickPrimary, current.clickSecondary, current.scroll, current.typingScrollDown]
+        case .scrollDown: others = [current.clickPrimary, current.clickSecondary, current.scroll, current.typingScrollUp]
+        }
+        if !typing, current.typingScrollEnabled, current.typingScrollHold == .custom {
+            others += [current.typingScrollUp, current.typingScrollDown]
+        }
+        if let reason = combo.isReserved ? "\(combo.display) belongs to macOS apps."
+            : !combo.isSafeGlobalShortcut ? "Hold ⌘, ⌥, ⌃ or ⇧ with it, and use at most \(KeyCombo.maxKeys) other keys."
+            : typing && (!combo.extraKeyCodes.isEmpty || combo.modifiers.subtracting(.shift).isEmpty) ? "Use one key with ⌘, ⌥ or ⌃."
+            : others.contains(where: { $0.conflicts(with: combo) }) ? "\(combo.display) clashes with another HacKey shortcut."
+            : nil {
+            recorded = []
+            recordingHint = reason
+            onRecordingChange?(recordingSlot)
+            return
+        }
+        var updated = current
+        switch slot {
+        case .click:
+            updated.clickPrimary = combo
+            // A shortcut of your own replaces both defaults: the old alternate must not stay live unseen.
+            updated.clickSecondary = combo
+        case .scroll: updated.scroll = combo
+        case .scrollUp: updated.typingScrollUp = combo
+        case .scrollDown: updated.typingScrollDown = combo
+        }
+        recordingSlot = nil
+        update(updated)
     }
     var onRecordingChange: ((ShortcutSlot?) -> Void)?
     /// Tells the panel which look to use (nil: the system's).
     var onAppearanceChange: ((NSAppearance?) -> Void)?
 
-    func update(_ settings: Settings) {
+    func update(_ new: Settings) {
+        var settings = new
+        // Scroll-while-typing was asked for explicitly, so the hidden second Click shortcut gives way.
+        if settings.typingScrollTakes(settings.clickSecondary) { settings.clickSecondary = settings.clickPrimary }
         cancel()
         session.settings = settings
         SettingsFile.save(settings, to: settingsURL)
@@ -158,35 +237,42 @@ final class HackeyCoordinator {
 
     /// When the current mode began; used to forgive still-held activation modifiers.
     private var activatedAt = DispatchTime.now()
+    /// Modifiers still held since the activation shortcut; released ones are never forgiven again.
+    private var lingering: Modifiers = []
 
     private func handle(_ original: KeyPress) -> Bool {
-        if let slot = recordingSlot {
+        if recordingSlot != nil {
             if original.keyCode == KeyCode.escape { recordingSlot = nil; return true }
-            let combo = KeyCombo(key: original.key, keyCode: original.keyCode, modifiers: original.modifiers)
-            // A bare letter is ignored (and swallowed) so the user can try again.
-            guard combo.isSafeGlobalShortcut else { return true }
-            var updated = session.settings
-            if slot == .click { updated.clickPrimary = combo } else { updated.scroll = combo }
-            recordingSlot = nil
-            update(updated)
+            if !original.isRepeat, recorded.count <= KeyCombo.maxKeys { recorded.append(original) }
             return true
         }
         var press = original
         // Right after ⌘⇧K people are usually still holding ⌘⇧ when they start typing, which
-        // would read as ⌘⇧S and exit the mode. For a moment, ignore those held modifiers.
+        // would read as ⌘⇧S and exit the mode. Ignore those modifiers until they are let go.
         let settings = session.settings
-        let isActivationKey = [settings.clickPrimary, settings.clickSecondary, settings.scroll].contains { $0.matches(original) }
-        let heldSince = DispatchTime.now().uptimeNanoseconds - activatedAt.uptimeNanoseconds
-        if session.mode != .idle, !isActivationKey, heldSince < 900_000_000 {
-            let held = settings.clickPrimary.modifiers.union(settings.clickSecondary.modifiers).union(settings.scroll.modifiers)
-            // Return with ⌘ is still a command-click, and Option picks labels, so only the activation set is dropped.
-            let isCommandReturn = original.modifiers == .command && original.keyCode == KeyCode.returnKey
-            if !isCommandReturn {
-                press = KeyPress(key: original.key, keyCode: original.keyCode, modifiers: original.modifiers.subtracting(held.subtracting(.option)), isRepeat: original.isRepeat)
+        let isActivationKey = ([settings.clickPrimary, settings.clickSecondary] + (settings.scrollModeEnabled ? [settings.scroll] : [])).contains { $0.matches(original) || $0.isStarted(by: original) }
+        if isActivationKey {
+            lingering = original.modifiers
+        } else if session.mode != .idle {
+            lingering.formIntersection(original.modifiers)
+            let heldSince = DispatchTime.now().uptimeNanoseconds - activatedAt.uptimeNanoseconds
+            // Return with ⌘ or ⇧ stays a command- or right-click, and Option picks labels.
+            let isReturn = original.keyCode == KeyCode.returnKey || original.keyCode == KeyCode.keypadEnter
+            if heldSince < 900_000_000, !isReturn {
+                press = KeyPress(key: original.key, keyCode: original.keyCode, modifiers: original.modifiers.subtracting(lingering.subtracting(.option)),
+                                 isRepeat: original.isRepeat, held: original.held, latin: original.latin)
             }
         }
         // Copied first: the check runs while `session` is being mutated.
         let ignored = session.settings.ignoredBundleIDs
+        // Scroll keys are not label letters: without this, ⌥⇧J on top of labels right-clicked badge J.
+        if session.mode != .scroll, let step = settings.typingScroll(for: original),
+           !ignored.contains(NSWorkspace.shared.frontmostApplication?.bundleIdentifier ?? "") {
+            performer.scroll(deltaX: step.dx, deltaY: step.dy)
+            // The badges are in the wrong places now.
+            apply(session.relabel())
+            return true
+        }
         let response = session.handle(press, canActivate: canActivate(ignoring: ignored))
         if session.mode != .idle || response.consumed {
             print("[Hackey] key '\(press.key)' code \(press.keyCode) -> consumed \(response.consumed), \(response.effects), mode \(session.mode), query '\(session.query)', visible \(session.visible.count)")
@@ -201,8 +287,51 @@ final class HackeyCoordinator {
         return response.consumed
     }
 
+    private func optionTapped() {
+        guard session.settings.optionTapClick, recordingSlot == nil else { return }
+        if session.mode == .click { return cancel() }
+        lingering = []
+        activate(.click)
+    }
+
     private func cancel() {
         apply(session.deactivate())
+    }
+
+    private func follow() {
+        guard session.mode != .idle else { return }
+        // Not into HacKey itself or an app it is turned off in.
+        guard canActivate(ignoring: session.settings.ignoredBundleIDs) else { return cancel() }
+        apply(session.follow())
+    }
+
+    /// Pages keep loading after the first look: look again a few times and relabel if something changed.
+    private func refreshLater(generation requested: Int, delays: [Double]) {
+        guard let delay = delays.first else { return }
+        DispatchQueue.main.asyncAfter(deadline: .now() + delay) { [weak self] in
+            guard let self, requested == self.generation, self.session.canRefresh else { return }
+            let screens = AXElementScanner.currentScreens()
+            let scanner = self.scanner
+            let maxTargets = self.session.settings.maxTargets
+            scanner.queue.async {
+                guard scanner.isWanted(requested) else { return }
+                scanner.apply(screens)
+                scanner.menuExpected = false
+                let found = scanner.scanClickableTargetsResult(maxCount: maxTargets, intensity: .fast).targets
+                DispatchQueue.main.async {
+                    MainActor.assumeIsolated {
+                        guard requested == self.generation, self.session.canRefresh else { return }
+                        let key = { (t: HintTarget) in "\(t.role)|\(t.title)|\(Int(t.point.x)),\(Int(t.point.y))" }
+                        if !found.isEmpty, found.map(key) != self.targets.map(key) {
+                            print("[Hackey] page changed: \(self.targets.count) -> \(found.count) targets")
+                            self.targets = found
+                            self.apply(self.session.load(found.map { Item(title: $0.title, role: $0.role, label: $0.label) }))
+                        }
+                        self.refreshLater(generation: requested, delays: Array(delays.dropFirst()))
+                    }
+                }
+            }
+        }
     }
 
     private func canActivate(ignoring ignored: Set<String>) -> Bool {
@@ -221,6 +350,7 @@ final class HackeyCoordinator {
         for effect in effects {
             switch effect {
             case .scan(let mode):
+                expectMenu = false
                 activatedAt = .now()
                 generation += 1
                 let requested = generation
@@ -239,7 +369,10 @@ final class HackeyCoordinator {
                 overlay.hide()
             case .click(let index, let kind):
                 guard targets.indices.contains(index) else { continue }
-                click(targets[index], kind: kind)
+                // Outside the key handler: a slow app must not stall the event tap.
+                let target = targets[index]
+                expectMenu = kind == .right
+                DispatchQueue.main.async { self.click(target, kind: kind) }
             case .focusScrollArea(let index):
                 guard targets.indices.contains(index) else { continue }
                 // Scroll events go to whatever is under the pointer.
@@ -257,14 +390,17 @@ final class HackeyCoordinator {
             return
         }
 
-        scanner.refreshScreens()
+        let screens = AXElementScanner.currentScreens()
         let scanner = scanner
         let maxTargets = session.settings.maxTargets
         let waitForMenu = expectMenu && mode == .click
         expectMenu = false
         let start = DispatchTime.now()
         // The scan makes thousands of IPC calls; on the main thread it would freeze the keyboard tap.
-        DispatchQueue.global(qos: .userInteractive).async {
+        scanner.queue.async {
+            guard scanner.isWanted(requested) else { return }
+            scanner.apply(screens)
+            scanner.menuExpected = waitForMenu
             var targets: [HintTarget]
             if mode == .scroll {
                 targets = scanner.scanScrollAreas()
@@ -278,7 +414,18 @@ final class HackeyCoordinator {
                 // An Electron/Chromium app that was never looked at yet shows only its menu bar at first.
                 if targets.count < 40, let app = NSWorkspace.shared.frontmostApplication, scanner.isChromium(app) {
                     scanner.prepare(app)
-                    Thread.sleep(forTimeInterval: 0.45)
+                    // The first time, the page's tree can take seconds to appear: look until it does.
+                    let before = targets.count
+                    for _ in 0..<4 where targets.count < before + 5 && scanner.isWanted(requested) {
+                        Thread.sleep(forTimeInterval: 0.45)
+                        targets = scanner.scanClickableTargetsResult(maxCount: maxTargets, intensity: .fast).targets
+                    }
+                }
+            }
+            // After an app switch or a page load there may be nothing yet: wait a little before giving up.
+            if mode == .click {
+                for pause in [0.4, 0.8] where targets.isEmpty && scanner.isWanted(requested) {
+                    Thread.sleep(forTimeInterval: pause)
                     targets = scanner.scanClickableTargetsResult(maxCount: maxTargets, intensity: .fast).targets
                 }
             }
@@ -298,7 +445,11 @@ final class HackeyCoordinator {
                     let elapsed = (DispatchTime.now().uptimeNanoseconds - start.uptimeNanoseconds) / 1_000_000
                     print("[Hackey] \(mode) scan took \(elapsed)ms, found \(found.count) targets")
                     self.targets = found
+                    // Nothing to label: say so, rather than ending without a sign.
+                    if found.isEmpty { NSSound.beep() }
                     self.apply(self.session.load(found.map { Item(title: $0.title, role: $0.role, label: $0.label) }))
+                    // Not after a right-click: a later look would label the page instead of the menu.
+                    if mode == .click, !waitForMenu { self.refreshLater(generation: requested, delays: [0.8, 1.5, 3]) }
                 }
             }
         }
@@ -314,7 +465,6 @@ final class HackeyCoordinator {
     private var expectMenu = false
 
     private func click(_ target: HintTarget, kind: ClickKind) {
-        expectMenu = kind == .right
         print("[Hackey] click \(kind) label '\(target.label)' \(target.role) '\(target.title.prefix(40))' at \(Int(target.point.x)),\(Int(target.point.y))")
         // The label belongs to this exact element, so use its own action when it has one.
         switch kind {

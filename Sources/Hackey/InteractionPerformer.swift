@@ -73,6 +73,8 @@ final class InteractionPerformer {
         guard let event = CGEvent(scrollWheelEvent2Source: nil, units: .pixel, wheelCount: 2, wheel1: deltaY, wheel2: deltaX, wheel3: 0) else {
             return
         }
+        // A ⌘ held for scroll-while-typing must not turn the scroll into a zoom.
+        event.flags = []
         event.post(tap: .cghidEventTap)
     }
 

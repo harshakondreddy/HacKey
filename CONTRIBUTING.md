@@ -27,6 +27,8 @@ See the README's *Set up from scratch* section for signing and permissions.
 - Keep them small and focused; explain the problem and how you checked the fix.
 - Run `swift test` first. If you change behaviour in a real app, say which app and macOS version you tried.
 - Match the surrounding style. Comments explain *why*, not what.
-- Do not add dependencies, network access or telemetry; HacKey's privacy promise is part of the product.
+- Do not add dependencies, telemetry or network access beyond the update check; HacKey's privacy promise is part of the product.
+
+See [docs/HANDOFF.md](docs/HANDOFF.md) for new-machine setup, releasing, decisions and open items.
 
 By taking part you agree to follow the [Code of Conduct](CODE_OF_CONDUCT.md).

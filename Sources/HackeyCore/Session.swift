@@ -59,6 +59,8 @@ public struct Session: Sendable {
     public private(set) var visible: [Int] = []
     public private(set) var query = ""
     public private(set) var labelBuffer = ""
+    /// `query` as the same keys would read on a Latin layout; badge labels are matched against this.
+    private var latinQuery = ""
     private var focus = 0
     /// Bumped on every query change, so a pause timer from an older query does nothing.
     private var queryVersion = 0
@@ -73,6 +75,27 @@ public struct Session: Sendable {
         self.settings = settings
     }
 
+    /// True when the labels may be swapped for fresh ones: nothing typed or chosen yet.
+    public var canRefresh: Bool {
+        mode == .click && loaded && query.isEmpty && labelBuffer.isEmpty && !focusChosen
+    }
+
+    /// The app, window or Space changed. Continuous Click mode labels the new one; anything else ends.
+    public mutating func follow() -> [Effect] {
+        guard settings.continuousMode, mode == .click else { return deactivate() }
+        let hidden = deactivate()
+        mode = .click
+        return hidden + [.rescan(.click)]
+    }
+
+    /// The page moved under the badges: take them down and label it again.
+    public mutating func relabel() -> [Effect] {
+        guard mode == .click else { return [] }
+        let hidden = deactivate()
+        mode = .click
+        return hidden + [.rescan(.click)]
+    }
+
     public var focusedIndex: Int? {
         visible.indices.contains(focus) ? visible[focus] : nil
     }
@@ -84,6 +107,12 @@ public struct Session: Sendable {
             if press.isRepeat { return Response(consumed: true) }
             if mode == target { return Response(consumed: true, effects: deactivate()) }
             return activate(target, canActivate: canActivate())
+        }
+
+        // The first keys of a several-key shortcut must not reach the app or the search.
+        if ([settings.clickPrimary, settings.clickSecondary] + (settings.scrollModeEnabled ? [settings.scroll] : [])).contains(where: { $0.isStarted(by: press) }),
+           mode != .idle || canActivate() {
+            return Response(consumed: true)
         }
 
         switch mode {
@@ -107,6 +136,8 @@ public struct Session: Sendable {
         guard mode != .idle else { return [] }
         items = newItems
         loaded = true
+        // Nothing to pick: stay out of the way instead of silently swallowing every key.
+        if newItems.isEmpty { return deactivate() }
         applyQuery()
         if mode == .click, let modifiers = pendingReturn {
             pendingReturn = nil
@@ -114,7 +145,7 @@ public struct Session: Sendable {
         }
         pendingReturn = nil
         if mode == .click, settings.labelsOnlyMode, !query.isEmpty,
-           let index = items.firstIndex(where: { $0.label == query.lowercased() }) {
+           let index = items.firstIndex(where: { $0.label == latinQuery }) {
             return click(index, modifiers: []).effects
         }
         if mode == .scroll, let index = focusedIndex {
@@ -132,6 +163,7 @@ public struct Session: Sendable {
         items = []
         visible = []
         query = ""
+        latinQuery = ""
         labelBuffer = ""
         focus = 0
         focusChosen = false
@@ -140,7 +172,7 @@ public struct Session: Sendable {
 
     private func activationMode(for press: KeyPress) -> Mode? {
         if settings.clickPrimary.matches(press) || settings.clickSecondary.matches(press) { return .click }
-        if settings.scroll.matches(press) { return .scroll }
+        if settings.scrollModeEnabled, settings.scroll.matches(press) { return .scroll }
         return nil
     }
 
@@ -157,6 +189,13 @@ public struct Session: Sendable {
         }
         let isCommandClick = mode == .click && press.modifiers == .command
             && (press.keyCode == KeyCode.returnKey || press.keyCode == KeyCode.keypadEnter)
+        // Switching app, window, tab or Space keeps continuous mode going. Other shortcuts (⌘L, ⌘Space)
+        // may open something to type into, so they still end it.
+        let isSwitch = (press.modifiers.subtracting(.shift) == .command && (press.keyCode == KeyCode.tab || press.keyCode == KeyCode.grave))
+            || (press.modifiers.subtracting(.shift) == .control && (press.keyCode == KeyCode.tab || (123...126).contains(press.keyCode)))
+        if isSwitch, settings.continuousMode, mode == .click {
+            return Response(consumed: false, effects: follow())
+        }
         // Never trap system shortcuts such as Cmd+Tab or Cmd+Q.
         if !press.modifiers.isDisjoint(with: [.command, .control]), !isCommandClick {
             return Response(consumed: false, effects: deactivate())
@@ -166,6 +205,8 @@ public struct Session: Sendable {
 
     private mutating func handleClick(_ press: KeyPress) -> Response {
         if let response = handleCommon(press) { return response }
+        // A held key (often the shortcut's own letter) must not fill the search. Delete may repeat.
+        if press.isRepeat, press.keyCode != KeyCode.delete { return Response(consumed: true) }
 
         switch press.keyCode {
         case KeyCode.returnKey, KeyCode.keypadEnter:
@@ -179,17 +220,19 @@ public struct Session: Sendable {
             labelBuffer = ""
             guard !query.isEmpty else { return Response(consumed: true) }
             query.removeLast()
+            latinQuery.removeLast()
+            pendingReturn = nil
             applyQuery()
             return Response(consumed: true, effects: [.render] + autoClickTimer())
         default:
             break
         }
 
-        guard let character = press.key.first else { return Response(consumed: true) }
+        guard let character = press.key.first, let latin = press.latin.first else { return Response(consumed: true) }
 
         if press.modifiers.contains(.option) {
-            guard character.isLetter else { return Response(consumed: true) }
-            labelBuffer.append(character)
+            guard latin.isLetter else { return Response(consumed: true) }
+            labelBuffer.append(latin)
             if let index = visible.first(where: { items[$0].label == labelBuffer }) {
                 return click(index, modifiers: press.modifiers)
             }
@@ -204,13 +247,14 @@ public struct Session: Sendable {
         labelBuffer = ""
         // Labels are letters only, so labels-only mode ignores everything else.
         let isQueryCharacter = settings.labelsOnlyMode
-            ? character.isLetter
+            ? latin.isLetter
             : character.isLetter || character.isNumber || " _-./".contains(character)
         guard isQueryCharacter else { return Response(consumed: true) }
-        query.append(character)
+        query.append(settings.labelsOnlyMode ? latin : character)
+        latinQuery.append(latin)
         applyQuery()
         // Keystroke-only: a complete label clicks at once, no Return needed.
-        if settings.labelsOnlyMode, loaded, let index = items.firstIndex(where: { $0.label == query.lowercased() }) {
+        if settings.labelsOnlyMode, loaded, let index = items.firstIndex(where: { $0.label == latinQuery }) {
             return click(index, modifiers: press.modifiers)
         }
         return Response(consumed: true, effects: [.render] + autoClickTimer())
@@ -226,14 +270,16 @@ public struct Session: Sendable {
     /// Clicks what Return would click, but only when it is clear: one match left, or the typed letters are its label.
     public mutating func autoClick(version: Int) -> [Effect] {
         guard mode == .click, loaded, version == queryVersion, !query.isEmpty, let index = focusedIndex,
-              visible.count == 1 || items[index].label == query.lowercased() else { return [] }
+              visible.count == 1 || items[index].label == latinQuery else { return [] }
         return click(index, modifiers: []).effects
     }
 
     private mutating func handleScroll(_ press: KeyPress) -> Response {
         if let response = handleCommon(press) { return response }
 
-        if let digit = Int(press.key) {
+        // Key codes of 0-9: AZERTY and others type symbols on the unshifted number row.
+        let digitKeys: [UInt16] = [29, 18, 19, 20, 21, 23, 22, 26, 28, 25]
+        if let digit = Int(press.key) ?? digitKeys.firstIndex(of: press.keyCode) {
             guard visible.indices.contains(digit) else { return Response(consumed: true) }
             focus = digit
             return Response(consumed: true, effects: [.focusScrollArea(index: visible[digit]), .render])
@@ -301,11 +347,11 @@ public struct Session: Sendable {
         var ranked: [(rank: Int, length: Int, index: Int)] = []
         for (index, item) in items.enumerated() {
             let label = item.label.lowercased()
-            if label == needle {
+            if label == latinQuery {
                 ranked.append((-1, 0, index))
             } else if !settings.labelsOnlyMode, let rank = Fuzzy.rank(title: item.title, needle: needle) {
                 ranked.append((rank, item.title.count, index))
-            } else if label.hasPrefix(needle) {
+            } else if label.hasPrefix(latinQuery) {
                 ranked.append((6, 0, index))
             }
         }

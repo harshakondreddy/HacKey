@@ -8,11 +8,12 @@ set -euo pipefail
 cd "$(dirname "$0")/.."
 version="${HACKEY_VERSION:-$(tr -d '[:space:]' < VERSION)}"
 build="${HACKEY_BUILD:-$(git rev-list --count HEAD 2>/dev/null || echo 1)}"
-swift build -c release
-app="$PWD/build/HacKey.app"
+config="${HACKEY_CONFIG:-release}"
+swift build -c "$config"
+app="${HACKEY_APP:-$PWD/build/HacKey.app}"
 rm -rf "$app"
 mkdir -p "$app/Contents/MacOS"
-cp "$(swift build -c release --show-bin-path)/Hackey" "$app/Contents/MacOS/Hackey"
+cp "$(swift build -c "$config" --show-bin-path)/Hackey" "$app/Contents/MacOS/Hackey"
 mkdir -p "$app/Contents/Resources"
 iconset="$(mktemp -d)/AppIcon.iconset"
 "$app/Contents/MacOS/Hackey" --write-iconset "$iconset"
@@ -36,7 +37,10 @@ PLIST
 sed -i '' -e "s/__VERSION__/$version/" -e "s/__BUILD__/$build/" "$app/Contents/Info.plist"
 # A stable identity keeps the Accessibility grant across rebuilds; fall back to ad-hoc.
 identity="${HACKEY_SIGN_IDENTITY:-HacKey Local Signing}"
-security find-identity -p codesigning | grep -q "\"$identity\"" || identity="-"
+if [ "$identity" != "-" ] && ! security find-identity -p codesigning | grep -q "\"$identity\""; then
+  [ -z "${HACKEY_SIGN_IDENTITY:-}" ] || { echo "signing identity '$identity' not found" >&2; exit 1; }
+  identity="-"
+fi
 codesign --force --sign "$identity" "$app"
 echo "Signed with: $identity"
 echo "Built $app (version $version, build $build)"

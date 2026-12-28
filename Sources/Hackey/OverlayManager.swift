@@ -4,7 +4,9 @@ import HackeyCore
 
 @MainActor
 final class OverlayManager {
-    private var windows: [NSScreen: OverlayWindow] = [:]
+    /// One window per display, made fresh for each mode session: a window reused across Spaces stays bound
+    /// to where it was first shown, so it never appeared over a full-screen app.
+    private var windows: [CGDirectDisplayID: OverlayWindow] = [:]
 
     /// Size of the letters in the badges (from the Label size setting).
     var labelFontSize: Double = 15
@@ -12,11 +14,26 @@ final class OverlayManager {
     var appearance: NSAppearance?
 
     func show(targets: [HintTarget], focusedID: UUID?, mode: Mode, query: String) {
-        ensureWindows()
         let primaryHeight = NSScreen.screens.first?.frame.height ?? 0
-        for (screen, window) in windows {
-            let screenFrame = Geometry.quartzRect(fromCocoa: screen.frame, primaryHeight: primaryHeight)
-            window.update(fontSize: CGFloat(labelFontSize), appearance: appearance, targets: targets.filter { screenFrame.contains($0.point) }, focusedID: focusedID, mode: mode, query: query)
+        let focusedPoint = targets.first(where: { $0.id == focusedID })?.point
+            ?? CGPoint(x: NSEvent.mouseLocation.x, y: primaryHeight - NSEvent.mouseLocation.y)
+        let screens = NSScreen.screens.compactMap { screen in
+            (screen.deviceDescription[NSDeviceDescriptionKey("NSScreenNumber")] as? CGDirectDisplayID).map { ($0, screen) }
+        }
+        for (id, window) in windows where !screens.contains(where: { $0.0 == id }) {
+            window.orderOut(nil)
+            windows[id] = nil
+        }
+        // The typed text is shown once, on the screen being worked on.
+        let quartz = screens.map { Geometry.quartzRect(fromCocoa: $0.1.frame, primaryHeight: primaryHeight) }
+        let active = quartz.firstIndex { $0.contains(focusedPoint) } ?? 0
+        for (index, (id, screen)) in screens.enumerated() {
+            let window = windows[id] ?? OverlayWindow(screen: screen)
+            windows[id] = window
+            window.setFrame(screen.frame, display: false)
+            window.update(origin: quartz[index].origin, fontSize: CGFloat(labelFontSize), appearance: appearance,
+                          targets: targets.filter { quartz[index].contains($0.point) }, focusedID: focusedID, mode: mode,
+                          query: index == active ? query : "")
             if !window.isVisible {
                 window.orderFrontRegardless()
             }
@@ -27,45 +44,41 @@ final class OverlayManager {
         for window in windows.values {
             window.orderOut(nil)
         }
-    }
-
-    private func ensureWindows() {
-        let current = Set(NSScreen.screens)
-        for screen in Array(windows.keys) where !current.contains(screen) {
-            windows.removeValue(forKey: screen)?.orderOut(nil)
-        }
-        for screen in current {
-            if let window = windows[screen] {
-                window.setFrame(screen.frame, display: false)
-            } else {
-                windows[screen] = OverlayWindow(screen: screen)
-            }
-        }
+        windows = [:]
     }
 }
 
-final class OverlayWindow: NSWindow {
+/// A non-activating panel: unlike a plain window, it may sit over another app's full-screen Space.
+final class OverlayWindow: NSPanel {
     private let canvas = OverlayCanvasView()
 
     init(screen: NSScreen) {
         super.init(
             contentRect: screen.frame,
-            styleMask: .borderless,
+            styleMask: [.borderless, .nonactivatingPanel],
             backing: .buffered,
             defer: false
         )
 
-        // Above pop-up menus, or the labels of a right-click menu are hidden behind it.
-        level = NSWindow.Level(rawValue: NSWindow.Level.popUpMenu.rawValue + 1)
+        isFloatingPanel = true
+        hidesOnDeactivate = false
+        isReleasedWhenClosed = false
+        // Above pop-up menus, or the labels of a right-click menu are hidden behind it. Set after isFloatingPanel.
+        level = .screenSaver
         isOpaque = false
         backgroundColor = .clear
         hasShadow = false
         ignoresMouseEvents = true
-        collectionBehavior = [.canJoinAllSpaces, .fullScreenAuxiliary, .stationary]
+        animationBehavior = .none
+        collectionBehavior = [.canJoinAllSpaces, .canJoinAllApplications, .fullScreenAuxiliary, .stationary, .ignoresCycle]
         contentView = canvas
     }
 
-    func update(fontSize: CGFloat, appearance: NSAppearance?, targets: [HintTarget], focusedID: UUID?, mode: Mode, query: String) {
+    /// AppKit would push a window at the very top of a screen down below the menu bar.
+    override func constrainFrameRect(_ frameRect: NSRect, to screen: NSScreen?) -> NSRect { frameRect }
+
+    func update(origin: CGPoint, fontSize: CGFloat, appearance: NSAppearance?, targets: [HintTarget], focusedID: UUID?, mode: Mode, query: String) {
+        canvas.origin = origin
         canvas.labelFontSize = fontSize
         canvas.appearance = appearance
         canvas.targets = targets
@@ -115,7 +128,6 @@ final class OverlayCanvasView: NSView {
     }
 
     private func drawLabel(for target: HintTarget) {
-        let anchor = labelAnchorPoint(for: target)
         let text = target.label.uppercased()
         let isFocused = target.id == focusedID
 
@@ -133,11 +145,16 @@ final class OverlayCanvasView: NSView {
         let paddingY: CGFloat = labelFontSize * 0.14
         let width = size.width + paddingX * 2
         let height = size.height + paddingY
+        let anchor = labelAnchorPoint(for: target, badge: CGSize(width: width, height: height))
         var rect = Geometry.badgeRect(anchor: anchor, size: CGSize(width: width, height: height), bounds: bounds.size)
         // Step sideways, never down: a badge pushed onto the next row looks like it belongs to that row.
         // shortcut: up to 4 steps; a very dense cluster can still overlap.
-        for _ in 0..<4 where placed.contains(where: { $0.intersects(rect) }) {
-            rect = Geometry.badgeRect(anchor: CGPoint(x: rect.midX + width + 1, y: rect.midY), size: rect.size, bounds: bounds.size)
+        for _ in 0..<4 {
+            guard let other = placed.first(where: { $0.intersects(rect) }) else { break }
+            // At the right edge there is no room to the right: step left instead.
+            let right = other.maxX + 1
+            let x = right + rect.width <= bounds.width ? right : other.minX - rect.width - 1
+            rect = Geometry.badgeRect(anchor: CGPoint(x: x + rect.width / 2, y: rect.midY), size: rect.size, bounds: bounds.size)
         }
         placed.append(rect)
 
@@ -165,20 +182,14 @@ final class OverlayCanvasView: NSView {
         text.draw(at: NSPoint(x: rect.minX + paddingX, y: rect.minY + paddingY / 2), withAttributes: attrs)
     }
 
-    /// Anchors the badge beside the element's label (instead of dead-center) so
-    /// it doesn't cover the icon/text it's labeling. Falls back to the raw center point
-    /// when the scanner couldn't determine the element's frame.
-    private func labelAnchorPoint(for target: HintTarget) -> CGPoint {
+    /// Beside or under the element's content; the raw centre point when the scanner has no frame for it.
+    private func labelAnchorPoint(for target: HintTarget, badge: CGSize) -> CGPoint {
         guard let frame = target.elementFrame else {
             return convertFromGlobal(target.point)
         }
-        // The badge must sit unmistakably on its own element. Small controls (stacked tabs, toolbar
-        // buttons) use the centre, since a corner is the boundary with the neighbour. Wide elements
-        // use the start of their first line, next to the name; the far right edge can be 700pt away.
-        let global = frame.width >= 80
-            ? CGPoint(x: frame.minX + 6, y: frame.minY + min(frame.height / 2, 14))
-            : CGPoint(x: frame.midX, y: frame.midY)
-        return convertFromGlobal(global)
+        // Menu-bar names always take their badge underneath, so the name stays readable.
+        if target.role == "AXMenuBarItem" { return convertFromGlobal(CGPoint(x: frame.midX, y: frame.maxY + max(0, badge.height / 2 - 6))) }
+        return convertFromGlobal(Geometry.badgeAnchor(element: frame, badge: badge))
     }
 
     // Light gray, leaning toward white, with high contrast against both light and dark
@@ -219,12 +230,10 @@ final class OverlayCanvasView: NSView {
         text.draw(at: NSPoint(x: rect.minX + 18, y: rect.minY + (rect.height - size.height) / 2), withAttributes: attrs)
     }
 
+    /// Top-left screen coordinates of this view's screen.
+    var origin = CGPoint.zero
+
     private func convertFromGlobal(_ point: CGPoint) -> CGPoint {
-        guard let screen = window?.screen else {
-            return point
-        }
-        let primaryHeight = NSScreen.screens.first?.frame.height ?? screen.frame.height
-        let origin = Geometry.quartzRect(fromCocoa: screen.frame, primaryHeight: primaryHeight).origin
-        return CGPoint(x: point.x - origin.x, y: point.y - origin.y)
+        CGPoint(x: point.x - origin.x, y: point.y - origin.y)
     }
 }

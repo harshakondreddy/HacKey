@@ -10,6 +10,21 @@ public enum Geometry {
         CGRect(x: rect.minX, y: primaryHeight - rect.maxY, width: rect.width, height: rect.height)
     }
 
+    /// Where a badge of `size` is centred so that it hides as little of its element as possible.
+    public static func badgeAnchor(element: CGRect, badge: CGSize) -> CGPoint {
+        // A line of text (file name, menu item, list row): just left of where it starts.
+        if element.width >= 80 && element.height <= 26 {
+            return CGPoint(x: element.minX + 5 - badge.width / 2, y: element.midY)
+        }
+        // A large button, card or field: its top-left corner.
+        if element.width >= 80 {
+            return CGPoint(x: element.minX + 6, y: element.minY + min(element.height / 2, 14))
+        }
+        // A big enough button or icon: along its bottom edge, under the glyph. A small one: straddling that edge.
+        let tall = element.height >= badge.height * 2 + 4
+        return CGPoint(x: element.midX, y: tall ? element.maxY - badge.height / 2 : element.maxY)
+    }
+
     /// Keeps a badge centred on `anchor` fully inside a view of `bounds` size.
     public static func badgeRect(anchor: CGPoint, size: CGSize, bounds: CGSize) -> CGRect {
         let x = min(max(anchor.x - size.width / 2, 0), max(bounds.width - size.width, 0))
@@ -30,6 +45,22 @@ public enum Geometry {
             if !duplicate { kept.append(index) }
         }
         return kept
+    }
+
+    /// Whether another app's window lies over `point`. `windows` run front to back.
+    public static func isCovered(_ point: CGPoint, in windows: [(pid: Int32, frame: CGRect)], app: Int32) -> Bool {
+        windows.first { $0.frame.contains(point) }.map { $0.pid != app } ?? false
+    }
+
+    /// Indices to keep after dropping an "AXGroup" that only repeats a same-named control at the same spot.
+    public static func withoutGroupEchoes(points: [CGPoint], kinds: [String], titles: [String], tolerance: CGFloat = 3) -> [Int] {
+        points.indices.filter { index in
+            kinds[index] != "AXGroup" || !points.indices.contains { other in
+                kinds[other] != "AXGroup" && titles[other] == titles[index]
+                    && abs(points[other].x - points[index].x) <= tolerance
+                    && abs(points[other].y - points[index].y) <= tolerance
+            }
+        }
     }
 
     /// Indices ordered top-to-bottom, then left-to-right, so labels are predictable.

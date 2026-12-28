@@ -11,10 +11,10 @@ Click, scroll and move the cursor on a Mac without leaving the keyboard. HacKey 
 
 - **Fast:** a scan takes roughly 50 to 500 ms, depending on the app.
 - **Fuzzy:** `dwnlds` finds *Downloads*, `ss` finds *System Settings*.
-- **One permission:** Accessibility. No screen recording, no input monitoring, no network, no telemetry.
+- **One permission:** Accessibility. No screen recording, no input monitoring, no telemetry. The network is used only when you click Check for Updates.
 - **Lives in the menu bar:** every setting is a switch or pop-up in one panel.
 
-> Status: early release (0.3). Accessibility coverage varies by app; see [Known limits](#known-limits).
+> Status: early release (0.4). Accessibility coverage varies by app; see [Known limits](#known-limits).
 
 ## Screenshots
 
@@ -42,7 +42,7 @@ These images are rendered by HacKey itself (`Hackey --write-panel-preview`, `--w
 
 Needs macOS 13 (Ventura) or later.
 
-**Updating:** release builds are ad-hoc signed, so macOS forgets the Accessibility grant when you install a newer version. Remove HacKey from the Accessibility list with “−”, add it again with “+”. Building it yourself with a stable certificate avoids this (see [Build from source](#build-from-source)).
+**Updating:** click **Check for Updates** in the panel (or right-click the menu-bar icon). HacKey downloads the newest release, checks it, replaces itself and relaunches. Releases signed with the project certificate (see [Releasing](#releasing)) keep the Accessibility grant; ad-hoc signed releases do not, so after those remove HacKey from the Accessibility list with “−” and add it again with “+”.
 
 ## First launch warning (read this)
 
@@ -62,8 +62,7 @@ You only do this once per install. After an update you also need to switch HacKe
 
 | Action | Default shortcut |
 |---|---|
-| Click mode on/off | `⇧⌘K` (also `⌥⌘K`) |
-| Scroll mode on/off | `⇧⌘J` |
+| Click mode on/off | `⇧⌘K` (also `⌥⌘K` until you set your own) |
 
 ### Click mode
 Labels appear. Then:
@@ -75,8 +74,10 @@ Labels appear. Then:
 - Open menus take over: after you open a menu (right-click or menu bar), only its items are labelled.
 - Return with nothing typed does nothing.
 
-### Scroll mode
-Digits pick a scroll area (the biggest one is 0). Scroll with the arrow keys or the letters you chose (`H J K L`, `I J K L` or `W A S D`). Hold ⇧ to go ten times as far. Apps with no scroll area scroll the window.
+### Scroll while typing (optional)
+Press ⌥; to scroll up and ⌥' to scroll down (instead of typing … and æ), record your own shortcuts, or hold two modifiers with letters, to scroll whatever is under the pointer, without entering a mode. Off by default.
+
+**Use Option key for HacKey** (optional): press and release Option by itself to show the letters; press it again to hide them.
 
 ### Arrow keys while typing (optional)
 Hold Option, Command or Control and press `I J K L` (or `H J K L` / `W A S D`) to send arrow keys in any app, so your hands stay on the home row. ⇧ selects text; with Option held, ⌘ jumps to the line start or end. Off by default. Option takes over ⌥I/J/K/L (special characters), Command takes over ⌘I/J/K/L; the panel tells you which.
@@ -86,9 +87,8 @@ Click the menu-bar icon (right-click for Quit).
 
 | Section | What you can change |
 |---|---|
-| Shortcuts | Click and Scroll shortcuts. Click one, press the new keys (⇧ ⌥ ⌃ ⌘ with a key, or a function key; a bare letter is refused). ↺ resets. |
-| Click mode | **Search by name** (off: labels only, a full label clicks at once). **Press Return to click** (off: HacKey clicks by itself 0.4 s after you stop typing, once one match is left; ⇧Return still right-clicks). **Continuous mode** (stay in Click mode after each click, until Esc). |
-| Scroll mode | Scroll keys, speed. |
+| Click mode | **Shortcut**: Click it, hold any of ⇧ ⌥ ⌃ ⌘, press up to 3 keys together and let go (or a function key alone). Bare letters, ⌘Q, ⌘Tab, ⌘C and the like, and clashes are refused. ↺ resets. A several-key shortcut also takes over its first keys (⌘⇧K+J stops ⌘⇧J reaching apps). **Search by name** (off: labels only, a full label clicks at once). **Press Return to click** (off: HacKey clicks by itself 0.4 s after you stop typing, once one match is left; ⇧Return still right-clicks). **Continuous mode** (stay in Click mode after each click or app switch, until Esc). |
+| Scrolling | Scroll while typing: on/off, speed, hold keys or your own shortcuts. |
 | Arrow keys while typing | On/off, hold key, letters. |
 | Top of the panel | **Appearance**: System (follows macOS), Light or Dark, for the panel and the badges. |
 | General | **Label size** (Small, Medium, Large letters in the badges). **Caps Lock works as Option** (remaps Caps Lock with macOS's own `hidutil`, needs no extra permission; undone when you turn it off or quit HacKey, or restart the Mac). Open at login. Turn HacKey off in the app you were just using. |
@@ -113,7 +113,7 @@ The full feature and screen list is in [docs/FEATURES.md](docs/FEATURES.md).
 - Reads element titles, roles and positions of the app in front, only while a mode is on, only to draw labels and match what you type. They stay in memory and are dropped when the mode ends.
 - While a mode is on it sees your keystrokes to match them. Outside a mode it only watches for your shortcut and discards everything else. Keys are never stored or sent anywhere.
 - Writes only one file: `~/Library/Application Support/Hackey/settings.json` (your switches and shortcuts, no personal data).
-- No network code, no analytics, no crash reporting, no log files, no accounts. You can check: `grep -rn "URLSession\|NWConnection\|http" Sources/` finds nothing that talks to a server.
+- No analytics, no crash reporting, no log files, no accounts. The only network code is `Updater.swift`, which contacts GitHub when you click Check for Updates.
 
 **Risks to know**
 - Accessibility lets an app control your Mac. Only grant it to software you trust; the code is here to read.
@@ -152,7 +152,7 @@ No package managers, no third-party libraries: the Swift package has no external
 git clone https://github.com/harshakondreddy/HacKey.git
 cd HacKey
 swift build           # first build takes a minute
-swift test            # 48 unit tests should pass
+swift test            # all unit tests should pass
 swift run             # starts HacKey with a menu-bar icon
 ```
 `swift run` is attributed to your terminal app, so macOS asks you to give **Terminal** (or iTerm, VS Code…) the Accessibility permission. For a normal install use the app bundle instead:
@@ -197,7 +197,7 @@ scripts/build-app.sh   # build/HacKey.app, a menu-bar app
 scripts/package.sh     # dist/HacKey-<version>.dmg + .zip + SHA256SUMS
 ```
 
-**Keep the Accessibility grant across rebuilds:** `build-app.sh` signs with a certificate named “HacKey Local Signing” if you have one (Keychain Access → Certificate Assistant → Create a Certificate → type *Code Signing*), or any identity in `HACKEY_SIGN_IDENTITY`. Without one it signs ad-hoc and macOS forgets the grant each rebuild. `package.sh` always signs ad-hoc so release files do not depend on your machine.
+**Keep the Accessibility grant across rebuilds:** `build-app.sh` signs with a certificate named “HacKey Local Signing” if you have one (Keychain Access → Certificate Assistant → Create a Certificate → type *Code Signing*), or any identity in `HACKEY_SIGN_IDENTITY`. Without one it signs ad-hoc and macOS forgets the grant each rebuild. `package.sh` signs ad-hoc unless `HACKEY_SIGN_IDENTITY` is set.
 
 Quit a running HacKey (menu-bar icon → right-click → Quit) before relaunching a new build: a second copy quits at once.
 
@@ -208,7 +208,7 @@ Quit a running HacKey (menu-bar icon → right-click → Quit) before relaunchin
 | `scripts/e2e.sh` | The real app against a fixture window | macOS desktop, Accessibility for the built binaries |
 | `scripts/e2e-app.sh` | The same, packaged as an app | Accessibility for `.build/HackeyE2E.app` |
 
-CI (`.github/workflows/ci.yml`) runs them on every pull request. See [docs/TEST_PLAN.md](docs/TEST_PLAN.md) (manual cases per app) and [docs/BUGS.md](docs/BUGS.md) (every bug found and its fix).
+CI (`.github/workflows/ci.yml`) runs them when started from the Actions tab. See [docs/TEST_PLAN.md](docs/TEST_PLAN.md) (manual cases per app) and [docs/BUGS.md](docs/BUGS.md) (every bug found and its fix).
 
 ## Releasing
 The pipeline in `.github/workflows/release.yml` builds, tests, packages and publishes a release:
@@ -220,6 +220,8 @@ git push origin main v0.3.1     # the tag starts the pipeline
 ```
 
 A few minutes later **HacKey-0.3.1.dmg**, **.zip** and **SHA256SUMS** appear on the Releases page, with the install notes from `docs/RELEASE_NOTES.md`. Run it by hand from the Actions tab to only build and download the files as an artifact.
+
+**Keeping users' permission across updates:** run `scripts/setup-signing.sh` once on your Mac. It creates a self-signed certificate and stores it as the `SIGNING_P12` secrets; the release workflow then signs with it, and the updater only installs builds signed by the same certificate. Without it, releases are ad-hoc signed and only the download's checksum is checked.
 
 Not done yet: Developer ID signing and notarization (needs a paid Apple Developer account; once you have one, sign in `package.sh` and add `notarytool` to the workflow, which also removes the first-launch warning and the re-grant on update).
 

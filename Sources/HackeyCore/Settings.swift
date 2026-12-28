@@ -37,6 +37,31 @@ public enum ArrowHold: String, CaseIterable, Sendable {
     public var title: String { rawValue.capitalized }
 }
 
+/// Two modifiers that, held with the letters, scroll without entering Scroll mode.
+public enum ScrollHold: String, CaseIterable, Sendable {
+    case optionCommand, optionShift, controlOption, controlCommand, custom
+
+    public var modifiers: Modifiers {
+        switch self {
+        case .optionCommand: return [.option, .command]
+        case .optionShift: return [.option, .shift]
+        case .controlOption: return [.control, .option]
+        case .controlCommand: return [.control, .command]
+        case .custom: return []
+        }
+    }
+
+    public var title: String {
+        switch self {
+        case .optionCommand: return "⌥⌘"
+        case .optionShift: return "⌥⇧"
+        case .controlOption: return "⌃⌥"
+        case .controlCommand: return "⌃⌘"
+        case .custom: return "Custom"
+        }
+    }
+}
+
 /// Which look HacKey uses: the system's, or always light or dark (handy to preview both).
 public enum AppearanceMode: String, CaseIterable, Sendable {
     case system, light, dark
@@ -68,12 +93,23 @@ public struct Settings: Equatable, Sendable {
     public var continuousMode = false
     /// True: Return clicks the chosen element. False: it clicks by itself once the match is clear (⇧Return still right-clicks).
     public var returnToClick = true
+    /// Scroll mode is off unless turned on: scroll-while-typing covers everyday scrolling.
+    public var scrollModeEnabled = false
+    /// Tapping Option on its own opens (and closes) Click mode.
+    public var optionTapClick = false
     public var scrollSpeed: Int32 = 42
     public var scrollKeys = ScrollKeys.vim
     /// Always-on arrow layer: hold `arrowHold` + the `arrowKeys` letters to send arrow keys while typing.
     public var arrowLayerEnabled = false
     public var arrowHold = ArrowHold.option
     public var arrowKeys = ScrollKeys.ijkl
+    /// Always-on scrolling: hold `typingScrollHold` + the `typingScrollKeys` letters. ⇧ goes ten times faster.
+    public var typingScrollEnabled = false
+    public var typingScrollHold = ScrollHold.custom
+    public var typingScrollKeys = ScrollKeys.ijkl
+    /// The two shortcuts used when `typingScrollHold` is `.custom`.
+    public var typingScrollUp = KeyCombo(keyCode: KeyCode.semicolon, modifiers: .option)
+    public var typingScrollDown = KeyCombo(keyCode: KeyCode.quote, modifiers: .option)
     public var appearance = AppearanceMode.system
     public var labelSize = LabelSize.medium
     /// Remap Caps Lock to Option (system-wide, while HacKey runs) so Option is under the left little finger.
@@ -94,7 +130,7 @@ extension Settings: Codable {
         case clickPrimary = "clickActivationPrimary"
         case clickSecondary = "clickActivationSecondary"
         case scroll = "scrollActivation"
-        case labelsOnlyMode, continuousMode, returnToClick, scrollSpeed, scrollKeys, arrowLayerEnabled, arrowHold, arrowKeys, appearance, labelSize, capsLockAsOption, maxTargets, ignoredBundleIDs
+        case labelsOnlyMode, continuousMode, returnToClick, scrollModeEnabled, optionTapClick, scrollSpeed, scrollKeys, arrowLayerEnabled, arrowHold, arrowKeys, typingScrollEnabled, typingScrollHold, typingScrollKeys, typingScrollUp, typingScrollDown, appearance, labelSize, capsLockAsOption, maxTargets, ignoredBundleIDs
     }
 
     public init(from decoder: Decoder) throws {
@@ -112,13 +148,24 @@ extension Settings: Codable {
         clickPrimary = combo(.clickPrimary, clickPrimary)
         clickSecondary = combo(.clickSecondary, clickSecondary)
         scroll = combo(.scroll, scroll)
+        // A hand-edited file with clashing shortcuts would make one mode unreachable.
+        if scroll.conflicts(with: clickPrimary) || scroll.conflicts(with: clickSecondary) {
+            (clickPrimary, clickSecondary, scroll) = (Settings().clickPrimary, Settings().clickSecondary, Settings().scroll)
+        }
         labelsOnlyMode = read(Bool.self, .labelsOnlyMode) ?? labelsOnlyMode
         continuousMode = read(Bool.self, .continuousMode) ?? continuousMode
         returnToClick = read(Bool.self, .returnToClick) ?? returnToClick
+        scrollModeEnabled = read(Bool.self, .scrollModeEnabled) ?? scrollModeEnabled
+        optionTapClick = read(Bool.self, .optionTapClick) ?? optionTapClick
         scrollKeys = read(String.self, .scrollKeys).flatMap(ScrollKeys.init(rawValue:)) ?? scrollKeys
         arrowLayerEnabled = read(Bool.self, .arrowLayerEnabled) ?? arrowLayerEnabled
         arrowHold = read(String.self, .arrowHold).flatMap(ArrowHold.init(rawValue:)) ?? arrowHold
         arrowKeys = read(String.self, .arrowKeys).flatMap(ScrollKeys.init(rawValue:)) ?? arrowKeys
+        typingScrollEnabled = read(Bool.self, .typingScrollEnabled) ?? typingScrollEnabled
+        typingScrollHold = read(String.self, .typingScrollHold).flatMap(ScrollHold.init(rawValue:)) ?? typingScrollHold
+        typingScrollKeys = read(String.self, .typingScrollKeys).flatMap(ScrollKeys.init(rawValue:)) ?? typingScrollKeys
+        typingScrollUp = combo(.typingScrollUp, typingScrollUp)
+        typingScrollDown = combo(.typingScrollDown, typingScrollDown)
         appearance = read(String.self, .appearance).flatMap(AppearanceMode.init(rawValue:)) ?? appearance
         labelSize = read(String.self, .labelSize).flatMap(LabelSize.init(rawValue:)) ?? labelSize
         capsLockAsOption = read(Bool.self, .capsLockAsOption) ?? capsLockAsOption
@@ -139,11 +186,18 @@ extension Settings: Codable {
         try values.encode(labelsOnlyMode, forKey: .labelsOnlyMode)
         try values.encode(continuousMode, forKey: .continuousMode)
         try values.encode(returnToClick, forKey: .returnToClick)
+        try values.encode(scrollModeEnabled, forKey: .scrollModeEnabled)
+        try values.encode(optionTapClick, forKey: .optionTapClick)
         try values.encode(scrollSpeed, forKey: .scrollSpeed)
         try values.encode(scrollKeys.rawValue, forKey: .scrollKeys)
         try values.encode(arrowLayerEnabled, forKey: .arrowLayerEnabled)
         try values.encode(arrowHold.rawValue, forKey: .arrowHold)
         try values.encode(arrowKeys.rawValue, forKey: .arrowKeys)
+        try values.encode(typingScrollEnabled, forKey: .typingScrollEnabled)
+        try values.encode(typingScrollHold.rawValue, forKey: .typingScrollHold)
+        try values.encode(typingScrollKeys.rawValue, forKey: .typingScrollKeys)
+        try values.encode(StoredCombo(typingScrollUp), forKey: .typingScrollUp)
+        try values.encode(StoredCombo(typingScrollDown), forKey: .typingScrollDown)
         try values.encode(appearance.rawValue, forKey: .appearance)
         try values.encode(labelSize.rawValue, forKey: .labelSize)
         try values.encode(capsLockAsOption, forKey: .capsLockAsOption)
@@ -156,6 +210,7 @@ private struct StoredCombo: Codable {
     var key: String?
     var keyCode: UInt16?
     var modifiers: [String]
+    var extraKeyCodes: [UInt16]?
 
     private static let names: [(String, Modifiers)] = [
         ("command", .command), ("shift", .shift), ("option", .option), ("control", .control),
@@ -165,6 +220,7 @@ private struct StoredCombo: Codable {
         key = combo.key
         keyCode = combo.keyCode
         modifiers = Self.names.filter { combo.modifiers.contains($0.1) }.map(\.0)
+        extraKeyCodes = combo.extraKeyCodes.isEmpty ? nil : combo.extraKeyCodes
     }
 
     var combo: KeyCombo {
@@ -172,7 +228,7 @@ private struct StoredCombo: Codable {
         for (name, flag) in Self.names where modifiers.contains(name) {
             flags.insert(flag)
         }
-        return KeyCombo(key: key, keyCode: keyCode, modifiers: flags)
+        return KeyCombo(key: key, keyCode: keyCode, modifiers: flags, extraKeyCodes: extraKeyCodes ?? [])
     }
 }
 
@@ -183,6 +239,46 @@ extension Comparable {
 }
 
 extension Settings {
+    /// CoreGraphics scroll step when `press` belongs to scroll-while-typing.
+    public func typingScroll(for press: KeyPress) -> (dx: Int32, dy: Int32)? {
+        if typingScrollEnabled, typingScrollHold == .custom {
+            if typingScrollUp.matches(press) { return (0, scrollSpeed) }
+            if typingScrollDown.matches(press) { return (0, -scrollSpeed) }
+            return nil
+        }
+        // ⇧ means "faster", unless it is one of the two keys held.
+        let shiftIsSpare = !typingScrollHold.modifiers.contains(.shift)
+        let held = shiftIsSpare ? press.modifiers.subtracting(.shift) : press.modifiers
+        guard typingScrollEnabled, held == typingScrollHold.modifiers,
+              let direction = typingScrollKeys.letters.firstIndex(of: press.key) else { return nil }
+        let step = shiftIsSpare && press.modifiers.contains(.shift) ? scrollSpeed * 10 : scrollSpeed
+        return [(0, step), (step, 0), (0, -step), (-step, 0)][direction]
+    }
+
+    /// An activation shortcut on the same keys would win and leave that direction dead.
+    public func typingScrollTakes(_ combo: KeyCombo) -> Bool {
+        guard typingScrollEnabled, combo.extraKeyCodes.isEmpty, let code = combo.keyCode else { return false }
+        if typingScrollHold == .custom { return combo.conflicts(with: typingScrollUp) || combo.conflicts(with: typingScrollDown) }
+        let codes: [ScrollKeys: [UInt16]] = [.ijkl: [34, 38, 40, 37], .vim: [40, 4, 38, 37], .wasd: [13, 0, 1, 2]]
+        let held = typingScrollHold.modifiers.contains(.shift) ? combo.modifiers : combo.modifiers.subtracting(.shift)
+        return held == typingScrollHold.modifiers && codes[typingScrollKeys]!.contains(code)
+    }
+
+    /// Arrow-layer letters that scrolling takes over (with ⇧ or another modifier held), so they no longer act as arrows there.
+    public var arrowKeysTakenByScroll: [String] {
+        guard typingScrollEnabled, arrowLayerEnabled else { return [] }
+        if typingScrollHold == .custom {
+            let taken = [typingScrollUp, typingScrollDown].filter { $0.modifiers.contains(arrowHold.modifier) }
+            return arrowKeys.letters.filter { letter in
+                taken.contains { $0.matches(KeyPress(key: letter, keyCode: Self.letterCodes[letter]!, modifiers: $0.modifiers)) }
+            }
+        }
+        guard typingScrollHold.modifiers.contains(arrowHold.modifier) else { return [] }
+        return arrowKeys.letters.filter(typingScrollKeys.letters.contains)
+    }
+
+    private static let letterCodes: [String: UInt16] = ["a": 0, "s": 1, "d": 2, "h": 4, "w": 13, "i": 34, "j": 38, "k": 40, "l": 37]
+
     /// The arrow key (virtual key code) and the modifiers to keep when `press` belongs to the arrow layer.
     /// The hold modifier is consumed, so ⇧ still selects and ⌘ (with Option held) still jumps.
     public func arrowLayerOutput(for press: KeyPress) -> (keyCode: UInt16, modifiers: Modifiers)? {

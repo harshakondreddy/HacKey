@@ -53,3 +53,19 @@ Found by reading the code. "Verified by" is the test that covers the fix; "revie
 | 47 | Medium | Return with nothing typed clicked the first label (the Apple menu) | Ignore it unless something is typed or chosen with Tab |
 | 48 | Medium | The first scan of an Electron app (Notion, VS Code) found only its menu bar | Ask for the accessibility tree as soon as the app comes forward, and rescan once when a Chromium app looks empty |
 | 49 | Low | Full-screen apps' hidden toolbars (above the screen) got labels | Drop targets that are off every screen |
+
+## 0.4.0
+
+| # | Bug | Fix |
+|---|---|---|
+| 50 | Labels appeared on the desktop Space instead of over a full-screen app | Non-activating panel that joins full-screen Spaces |
+| 51 | Menu-bar panel washed out on a light theme and wallpaper | Opaque background, darker captions |
+| 52 | Shortcuts took only two keys | Up to 3 ordinary keys plus modifiers, clash and system-shortcut checks |
+| 53 | Rapid toggling queued scans and left HacKey busy | Superseded scans are skipped |
+| 54 | Quit signal ignored while an alert was open | Signals handled off the main thread |
+| 55 | Right-click menu items outside the window had no labels | Menus are not clipped to the window |
+| 56 | No labels in full-screen plain-text TextEdit | Removed the menu-bar filter that dropped every target |
+| 57 | The old alternate click shortcut stayed active after setting a new one | A new shortcut replaces both |
+| 58 | First scan of a Chromium app could find only the menu bar | Wait for its accessibility tree |
+
+Later 0.4.0 changes are listed in [CHANGELOG.md](../CHANGELOG.md).

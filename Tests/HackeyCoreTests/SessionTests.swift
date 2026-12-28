@@ -1,3 +1,4 @@
+import Foundation
 import Testing
 @testable import HackeyCore
 
@@ -19,6 +20,7 @@ private func clicking(_ titles: [String] = ["Save as", "Save", "Autosave", "Quit
 
 private func scrolling(areas: Int = 3) -> Session {
     var session = Session()
+    session.settings.scrollModeEnabled = true
     _ = session.handle(scrollKey)
     _ = session.load(Labels.digits(count: areas).map { Item(title: "area", role: "AXScrollArea", label: $0) })
     return session
@@ -52,6 +54,7 @@ private func scrolling(areas: Int = 3) -> Session {
 
 @Test func switchingModeResetsState() {
     var session = clicking()
+    session.settings.scrollModeEnabled = true
     _ = session.handle(type("s"))
     #expect(session.handle(scrollKey).effects == [.hide, .scan(.scroll)])
     #expect(session.query.isEmpty && session.items.isEmpty)
@@ -232,6 +235,7 @@ func scrollDirections(key: String, delta: (Int, Int)) {
     #expect(session.handle(type("i")).effects == [])
     var settings = Settings()
     settings.scrollKeys = .ijkl
+    settings.scrollModeEnabled = true
     var ijkl = Session(settings: settings)
     _ = ijkl.handle(scrollKey)
     _ = ijkl.load([Item(title: "a", role: "AXScrollArea", label: "0")])
@@ -306,4 +310,140 @@ private func autoSession(titles: [String]) -> Session {
     // The click lands in the field, then HacKey steps aside (no rescan), so typing reaches the field.
     #expect(response.effects == [.click(index: 0, kind: .left), .hide])
     #expect(session.mode == .idle)
+}
+
+@Test(arguments: [
+    type("\t", .command, code: KeyCode.tab),
+    type("`", .command, code: KeyCode.grave),
+    type("\t", .control, code: KeyCode.tab),
+])
+func continuousModeSurvivesSwitching(press: KeyPress) {
+    var session = clicking()
+    session.settings.continuousMode = true
+    #expect(session.handle(press) == Response(consumed: false, effects: [.hide, .rescan(.click)]))
+    #expect(session.mode == .click)
+}
+
+@Test func followEndsTheModeWithoutContinuousMode() {
+    var session = clicking()
+    #expect(session.follow() == [.hide])
+    #expect(session.mode == .idle)
+}
+
+@Test func labelsAreOnlyRefreshedBeforeTyping() {
+    var session = clicking(["Save", "Open"])
+    #expect(session.canRefresh)
+    _ = session.handle(type("o"))
+    #expect(!session.canRefresh)
+}
+
+@Test func scrollWhileTypingNeedsBothModifiersAndTheSwitch() {
+    var settings = Settings()
+    settings.typingScrollHold = .optionCommand
+    let down = type("k", [.command, .option])
+    #expect(settings.typingScroll(for: down) == nil)
+    settings.typingScrollEnabled = true
+    #expect(settings.typingScroll(for: down)! == (0, -42))
+    #expect(settings.typingScroll(for: type("i", [.command, .option]))! == (0, 42))
+    #expect(settings.typingScroll(for: type("i", [.command, .option, .shift]))! == (0, 420))
+    #expect(settings.typingScroll(for: type("i", .option)) == nil)
+    #expect(settings.typingScrollTakes(settings.clickSecondary))
+    #expect(!settings.typingScrollTakes(settings.clickPrimary))
+}
+
+@Test func scrollWhileTypingWithOptionShift() {
+    var settings = Settings()
+    settings.typingScrollEnabled = true
+    settings.typingScrollHold = .optionShift
+    settings.typingScrollKeys = .vim
+    #expect(settings.typingScroll(for: type("j", [.option, .shift]))! == (0, -42))
+    #expect(settings.typingScroll(for: type("k", [.option, .shift]))! == (0, 42))
+    #expect(settings.typingScroll(for: type("k", .option)) == nil)
+}
+
+@Test func customScrollShortcuts() {
+    var settings = Settings()
+    settings.typingScrollEnabled = true
+    settings.typingScrollHold = .custom
+    settings.typingScrollUp = KeyCombo(keyCode: 126, modifiers: [.control, .option])
+    #expect(settings.typingScroll(for: KeyPress(key: "", keyCode: 126, modifiers: [.control, .option]))! == (0, 42))
+    #expect(settings.typingScroll(for: type("'", .option, code: KeyCode.quote))! == (0, -42))
+    #expect(settings.typingScroll(for: type("j", .option, code: KeyCode.j)) == nil)
+}
+
+@Test func arrowKeysTakenByScrollAreReported() {
+    var settings = Settings()
+    settings.arrowLayerEnabled = true
+    settings.typingScrollEnabled = true
+    settings.typingScrollKeys = .vim
+    settings.typingScrollHold = .optionShift
+    #expect(settings.arrowKeysTakenByScroll == ["j", "k", "l"])
+    settings.typingScrollHold = .controlCommand
+    #expect(settings.arrowKeysTakenByScroll.isEmpty)
+    settings.typingScrollHold = .custom
+    settings.typingScrollUp = KeyCombo(keyCode: KeyCode.k, modifiers: [.option, .shift])
+    settings.typingScrollDown = KeyCombo(keyCode: KeyCode.j, modifiers: [.option, .shift])
+    #expect(settings.arrowKeysTakenByScroll == ["j", "k"])
+}
+
+@Test func scrollModeIsOffUntilTurnedOn() {
+    var session = Session()
+    let press = type("j", [.command, .shift], code: KeyCode.j)
+    #expect(session.handle(press).consumed == false)
+    #expect(session.mode == .idle)
+    session.settings.scrollModeEnabled = true
+    _ = session.handle(press)
+    #expect(session.mode == .scroll)
+}
+
+@Test func optionAloneIsATapButNotInACombination() {
+    var tap = ModifierTap()
+    let r1 = tap.change(to: .option, at: 0)
+    #expect(r1 == false)
+    let r2 = tap.change(to: [], at: 0.2)
+    #expect(r2)
+    // Held too long.
+    _ = tap.change(to: .option, at: 1)
+    let r3 = tap.change(to: [], at: 2)
+    #expect(r3 == false)
+    // A key in between.
+    _ = tap.change(to: .option, at: 3)
+    tap.interrupt()
+    let r4 = tap.change(to: [], at: 3.1)
+    #expect(r4 == false)
+    // Another modifier in between, released in either order.
+    _ = tap.change(to: .option, at: 4)
+    _ = tap.change(to: [.option, .shift], at: 4.1)
+    _ = tap.change(to: .option, at: 4.2)
+    let r5 = tap.change(to: [], at: 4.3)
+    #expect(r5 == false)
+    // Another modifier first.
+    _ = tap.change(to: .command, at: 5)
+    _ = tap.change(to: [.command, .option], at: 5.1)
+    _ = tap.change(to: .option, at: 5.2)
+    let r6 = tap.change(to: [], at: 5.3)
+    #expect(r6 == false)
+}
+
+@Test func optionSemicolonAndQuoteScrollByDefault() {
+    var settings = Settings()
+    #expect(settings.typingScroll(for: type(";", .option, code: KeyCode.semicolon)) == nil)
+    settings.typingScrollEnabled = true
+    #expect(settings.typingScroll(for: type(";", .option, code: KeyCode.semicolon))! == (0, 42))
+    #expect(settings.typingScroll(for: type("'", .option, code: KeyCode.quote))! == (0, -42))
+    #expect(settings.typingScrollUp.display == "⌥;")
+}
+
+@Test func everyPanelSwitchSurvivesARestart() throws {
+    var settings = Settings()
+    settings.optionTapClick = true
+    settings.typingScrollEnabled = true
+    settings.arrowLayerEnabled = true
+    settings.capsLockAsOption = true
+    settings.continuousMode = true
+    settings.labelsOnlyMode = true
+    settings.returnToClick = false
+    let saved = try JSONDecoder().decode(Settings.self, from: JSONEncoder().encode(settings))
+    #expect(saved == settings)
+    #expect(saved != Settings())
 }
