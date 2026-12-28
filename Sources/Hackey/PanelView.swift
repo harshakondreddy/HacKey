@@ -17,9 +17,13 @@ final class PanelModel: ObservableObject {
     @Published var unneededPermissions: [String] = []
     /// Measured height of the scrolling part of the panel.
     @Published var contentHeight: CGFloat = 600
+    /// What fits under the menu bar of the screen the panel opened on.
+    @Published var maxContentHeight: CGFloat = 600
+    @Published var recordingHint: String?
 
     private let coordinator: HackeyCoordinator
     var openPermissionHelp: () -> Void = {}
+    var checkForUpdates: () -> Void = {}
 
     init(coordinator: HackeyCoordinator) {
         self.coordinator = coordinator
@@ -29,6 +33,7 @@ final class PanelModel: ObservableObject {
     func refresh(frontApp app: (id: String, name: String)?) {
         settings = coordinator.settings
         recording = coordinator.recordingSlot
+        recordingHint = coordinator.recordingHint
         trusted = coordinator.isTrusted
         launchAtLogin = SMAppService.mainApp.status == .enabled
         frontApp = app
@@ -52,7 +57,11 @@ final class PanelModel: ObservableObject {
 
     func setLaunchAtLogin(_ on: Bool) {
         // Only works from the packaged app; a bare executable throws.
-        do { if on { try SMAppService.mainApp.register() } else { try SMAppService.mainApp.unregister() } } catch {
+        do {
+            if on { try SMAppService.mainApp.register() } else { try SMAppService.mainApp.unregister() }
+            // Turned off by the user in System Settings earlier: only they can allow it again, so take them there.
+            if on, SMAppService.mainApp.status == .requiresApproval { SMAppService.openSystemSettingsLoginItems() }
+        } catch {
             print("[Hackey] launch at login failed: \(error)")
         }
         launchAtLogin = SMAppService.mainApp.status == .enabled
@@ -72,15 +81,21 @@ struct PanelView: View {
 
     private static let speeds: [(String, Int32)] = [("Slow", 20), ("Normal", 42), ("Fast", 80), ("Very fast", 150)]
     private let defaults = AppSettings()
-    /// What fits on the screen under the menu bar, leaving room for the header and footer.
-    private static var maxContentHeight: CGFloat { max(300, (NSScreen.main?.visibleFrame.height ?? 800) - 260) }
+    @Environment(\.colorScheme) private var scheme
+    @Environment(\.colorSchemeContrast) private var contrast
+
+    /// The system's secondary grey is under 4.5:1 at this size; these are above it in both looks.
+    private var secondaryText: Color {
+        if contrast == .increased { return .primary }
+        return Color(white: scheme == .dark ? 0.75 : 0.29)
+    }
 
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
             header
             Divider()
             // Tall panels scroll on small screens instead of running off the bottom.
-            ScrollView(.vertical, showsIndicators: false) {
+            ScrollView(.vertical, showsIndicators: true) {
             VStack(alignment: .leading, spacing: 14) {
                 Picker("Appearance", selection: Binding(get: { model.settings.appearance }, set: { v in model.change { $0.appearance = v } })) {
                     ForEach(AppearanceMode.allCases, id: \.self) { Text($0 == .system ? "System" : $0.title).tag($0) }
@@ -91,6 +106,9 @@ struct PanelView: View {
                 section("Shortcuts") {
                     shortcutRow("Click mode", icon: "cursorarrow.click", slot: .click, combo: model.settings.clickPrimary, fallback: defaults.clickPrimary)
                     shortcutRow("Scroll mode", icon: "arrow.up.and.down", slot: .scroll, combo: model.settings.scroll, fallback: defaults.scroll)
+                    if model.recording != nil {
+                        note(model.recordingHint ?? "Hold the modifiers, press up to 3 keys together, then let go.")
+                    }
                 }
                 section("Click mode") {
                     toggleRow("Search by name", icon: "magnifyingglass", caption: "Type a name to jump to it. Off: only the letter labels work.",
@@ -147,11 +165,13 @@ struct PanelView: View {
                     .onChange(of: proxy.size.height) { model.contentHeight = $0 }
             })
             }
-            .frame(height: min(model.contentHeight, Self.maxContentHeight))
+            .frame(height: min(model.contentHeight, model.maxContentHeight))
             Divider()
             footer
         }
         .frame(width: 360)
+        // Opaque: the popover's own material lets a light wallpaper wash everything out.
+        .background(Color(nsColor: .windowBackgroundColor))
     }
 
     private var arrowNote: String {
@@ -171,7 +191,7 @@ struct PanelView: View {
             Image(nsImage: AppIcon.image(size: 36, template: false)).resizable().frame(width: 36, height: 36)
             VStack(alignment: .leading, spacing: 1) {
                 Text("HacKey").font(.headline)
-                Text("Click and scroll with the keyboard").font(.caption).foregroundStyle(.secondary)
+                Text("Click and scroll with the keyboard").font(.caption).foregroundStyle(secondaryText)
             }
             Spacer()
         }
@@ -192,6 +212,11 @@ struct PanelView: View {
                 note("\(model.unneededPermissions.joined(separator: " and ")) \(model.unneededPermissions.count > 1 ? "are" : "is") on for HacKey but not needed. You can turn \(model.unneededPermissions.count > 1 ? "them" : "it") off in System Settings.")
             }
             HStack {
+                Text("Version \(Updater.currentVersion)").font(.caption).foregroundStyle(secondaryText)
+                Spacer()
+                Button("Check for Updates") { model.checkForUpdates() }
+            }
+            HStack {
                 Button("Restore defaults") { model.restoreDefaults() }
                 Spacer()
                 Button("Quit HacKey", action: quit)
@@ -202,7 +227,7 @@ struct PanelView: View {
 
     private func section<Content: View>(_ title: String, @ViewBuilder _ content: () -> Content) -> some View {
         VStack(alignment: .leading, spacing: 6) {
-            Text(title.uppercased()).font(.caption2.weight(.semibold)).foregroundStyle(.secondary).padding(.leading, 4)
+            Text(title.uppercased()).font(.caption2.weight(.semibold)).foregroundStyle(secondaryText).padding(.leading, 4)
             VStack(alignment: .leading, spacing: 10) { content() }
                 .padding(12)
                 .frame(maxWidth: .infinity, alignment: .leading)
@@ -214,8 +239,9 @@ struct PanelView: View {
     // shortcut: Apple's real Liquid Glass (macOS 26+ `glassEffect`) is not used yet; it can't be checked without screenshots.
     private var card: some View {
         let shape = RoundedRectangle(cornerRadius: 14, style: .continuous)
-        return shape.fill(Color.primary.opacity(0.07))
-            .overlay(shape.strokeBorder(LinearGradient(colors: [Color.white.opacity(0.30), Color.white.opacity(0.04)], startPoint: .topLeading, endPoint: .bottomTrailing), lineWidth: 1))
+        let ink = scheme == .dark ? Color.white : Color.black
+        return shape.fill(ink.opacity(scheme == .dark ? 0.07 : 0.045))
+            .overlay(shape.strokeBorder(ink.opacity(contrast == .increased ? 0.5 : 0.12), lineWidth: 1))
     }
 
     private func iconBadge(_ name: String) -> some View {
@@ -226,7 +252,7 @@ struct PanelView: View {
     }
 
     private func note(_ text: String) -> some View {
-        Text(text).font(.caption).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+        Text(text).font(.caption).foregroundStyle(secondaryText).fixedSize(horizontal: false, vertical: true)
     }
 
     private func toggleRow(_ title: String, icon: String, caption: String?, isOn: Binding<Bool>) -> some View {
@@ -263,6 +289,8 @@ struct PanelView: View {
             }
             Button(model.recording == slot ? "Press keys… (Esc cancels)" : combo.display) { model.record(slot) }
                 .accessibilityLabel("\(title) shortcut")
+                // Keys are captured by the event tap, which does not exist without the permission.
+                .disabled(!model.trusted)
         }
     }
 }

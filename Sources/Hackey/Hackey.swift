@@ -62,6 +62,23 @@ final class Hackey {
             }
             return
         }
+        #if DEBUG
+        if CommandLine.arguments.contains("--update-now") {
+            app.setActivationPolicy(.accessory)
+            Task { @MainActor in
+                do {
+                    let updater = Updater()
+                    guard let release = try await updater.check() else { print("up to date"); exit(0) }
+                    try await updater.install(release)
+                } catch {
+                    print("update failed: \(error.localizedDescription)")
+                    exit(1)
+                }
+            }
+            app.run()
+            return
+        }
+        #endif
         let delegate = AppDelegate()
         app.setActivationPolicy(.accessory)
         app.delegate = delegate
@@ -95,7 +112,7 @@ private func writePanelPreview(to path: String, arrowsOn: Bool, dark: Bool) {
     let model = PanelModel(coordinator: HackeyCoordinator())
     model.refresh(frontApp: ("com.example", "Slack"))
     if arrowsOn { model.settings.arrowLayerEnabled = true }
-    let host = NSHostingView(rootView: PanelView(model: model, quit: {}).background(Color(nsColor: .windowBackgroundColor)))
+    let host = NSHostingView(rootView: PanelView(model: model, quit: {}))
     host.appearance = NSAppearance(named: dark ? .darkAqua : .aqua)
     host.frame = NSRect(origin: .zero, size: host.fittingSize)
     host.layoutSubtreeIfNeeded()

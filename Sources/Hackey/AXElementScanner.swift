@@ -15,12 +15,16 @@ struct ClickScanResult {
     let focusedFrame: CGRect?
 }
 
-/// Used from one background scan at a time; `quartzScreens` is refreshed on the main thread first.
+/// Every method that reads or changes scanner state runs on `queue`, one at a time.
 final class AXElementScanner: @unchecked Sendable {
+    let queue = DispatchQueue(label: "hackey.scan", qos: .userInteractive)
     /// Screen frames in top-left coordinates. NSScreen is main-thread only, so it is read there.
     var quartzScreens: [CGRect] = []
     /// Nodes read by the last scan; printed by --dump-targets.
     var nodesRead = 0
+    /// Set for the scan that follows a right-click.
+    var menuExpected = false
+    private static let openMenuItem = "AXOpenMenuItem"
     private let countLock = NSLock()
 
     /// Running apps that may own a menu-bar icon, and the Dock. Read on the main thread with the screens.
@@ -47,14 +51,34 @@ final class AXElementScanner: @unchecked Sendable {
         return app.bundleIdentifier.map { chromiumBundles.contains($0) } ?? false
     }
 
-    func refreshScreens() {
-        let apps = NSWorkspace.shared.runningApplications
-        systemPIDs = apps.filter { $0.activationPolicy != .prohibited || $0.bundleIdentifier == "com.apple.controlcenter" }
-            .map(\.processIdentifier)
-        dockPID = apps.first { $0.bundleIdentifier == "com.apple.dock" }?.processIdentifier
-        let primaryHeight = NSScreen.screens.first?.frame.height ?? 0
-        quartzScreens = NSScreen.screens.map { Geometry.quartzRect(fromCocoa: $0.frame, primaryHeight: primaryHeight) }
+    /// What only the main thread may read, handed to the scan queue.
+    struct Screens: Sendable {
+        let frames: [CGRect]
+        let systemPIDs: [pid_t]
+        let dockPID: pid_t?
     }
+
+    @MainActor
+    static func currentScreens() -> Screens {
+        let apps = NSWorkspace.shared.runningApplications
+        let systemPIDs = apps.filter { $0.activationPolicy != .prohibited || $0.bundleIdentifier == "com.apple.controlcenter" }
+            .map(\.processIdentifier)
+        let dockPID = apps.first { $0.bundleIdentifier == "com.apple.dock" }?.processIdentifier
+        let primaryHeight = NSScreen.screens.first?.frame.height ?? 0
+        let frames = NSScreen.screens.map { Geometry.quartzRect(fromCocoa: $0.frame, primaryHeight: primaryHeight) }
+        return Screens(frames: frames, systemPIDs: systemPIDs, dockPID: dockPID)
+    }
+
+    func apply(_ screens: Screens) {
+        quartzScreens = screens.frames
+        systemPIDs = screens.systemPIDs
+        dockPID = screens.dockPID
+        // Process ids are reused; forget the dead ones.
+        noStatusIcons.formIntersection(screens.systemPIDs)
+    }
+
+    /// For the command-line dumps, which run on the main thread with nothing else scanning.
+    @MainActor func refreshScreens() { apply(Self.currentScreens()) }
 
     /// Everything one traversal step needs, read in a single IPC round trip instead of ~12.
     typealias RawTarget = (AXUIElement, CGPoint, String, String, CGRect?)
@@ -162,8 +186,10 @@ final class AXElementScanner: @unchecked Sendable {
     /// Runs the element's own action when it has one. That cannot land on a neighbour the way a
     /// click at the element's centre can (overlapping views, wrapped links, stale layout).
     func perform(_ action: String, on element: AXUIElement) -> Bool {
-        copyActionNames(element).contains(action)
-            && AXUIElementPerformAction(element, action as CFString) == .success
+        guard copyActionNames(element).contains(action) else { return false }
+        let result = AXUIElementPerformAction(element, action as CFString)
+        // A timeout means the app got the request and is busy (opening a menu or dialog): clicking too would undo it.
+        return result == .success || result == .cannotComplete
     }
 
     func currentPoint(for element: AXUIElement) -> CGPoint? {
@@ -280,13 +306,28 @@ final class AXElementScanner: @unchecked Sendable {
         let screens = quartzScreens
         let visibleOnly = frameFiltered.filter { target in screens.isEmpty || screens.contains { $0.contains(target.1) } }
         let prioritized = Array(visibleOnly.prefix(max(maxCount, 0)))
-        var everything = prioritized + systemTargets(frontmost: app)
+        var system = systemTargets(frontmost: app)
+        // In full screen the menu bar is hidden but still reported; its badges would sit on the app's top edge.
+        if let window = roots.first, isFullScreen(window), let area = focusedFrame,
+           let screen = screens.first(where: { $0.contains(CGPoint(x: area.midX, y: area.midY)) }) {
+            system.removeAll { $0.3 == "AXMenuBarItem" && screen.contains($0.1) && $0.1.y < screen.minY + 40 }
+        }
+        var everything = prioritized + system
         // An open menu (a right-click menu, or one from the menu bar) takes the keyboard: label only its items,
         // not the page behind it, and skip the separator lines.
-        let menuItems = everything.filter { $0.3 == "AXMenuItem" && !($0.2.isEmpty && ($0.4?.height ?? 0) < 14) }
+        // Web pages often use menu-item roles for ordinary navigation, so those only count right after a right-click.
+        let menuItems = everything.filter {
+            ($0.3 == Self.openMenuItem || (menuExpected && $0.3 == "AXMenuItem")) && !($0.2.isEmpty && ($0.4?.height ?? 0) < 14)
+        }
         if !menuItems.isEmpty { everything = menuItems }
+        everything = everything.map { ($0.0, $0.1, $0.2, $0.3 == Self.openMenuItem ? "AXMenuItem" : $0.3, $0.4) }
         let mappedTargets = label(everything)
         return ClickScanResult(targets: mappedTargets, focusedFrame: focusedFrame)
+    }
+
+    private func isFullScreen(_ window: AXUIElement) -> Bool {
+        var raw: CFTypeRef?
+        return AXUIElementCopyAttributeValue(window, "AXFullScreen" as CFString, &raw) == .success && (raw as? Bool) == true
     }
 
     /// Reading order, then letters. Shared by window targets and system targets.
@@ -321,14 +362,23 @@ final class AXElementScanner: @unchecked Sendable {
         let slots = UnsafeMutablePointer<[RawTarget]>.allocate(capacity: pids.count)
         slots.initialize(repeating: [], count: pids.count)
         nonisolated(unsafe) let output = slots
+        let none = UnsafeMutablePointer<Bool>.allocate(capacity: pids.count)
+        none.initialize(repeating: false, count: pids.count)
+        nonisolated(unsafe) let lacks = none
         DispatchQueue.concurrentPerform(iterations: pids.count) { index in
             let element = AXUIElementCreateApplication(pids[index])
-            output[index] = items(in: copyElementAttribute(element, key: "AXExtrasMenuBar"), role: "AXMenuBarItem")
+            var raw: CFTypeRef?
+            let result = AXUIElementCopyAttributeValue(element, "AXExtrasMenuBar" as CFString, &raw)
+            // A busy app times out; only a definite answer is remembered.
+            lacks[index] = result == .noValue || result == .attributeUnsupported
+            guard result == .success, let value = raw, CFGetTypeID(value) == AXUIElementGetTypeID() else { return }
+            output[index] = items(in: (value as! AXUIElement), role: "AXMenuBarItem")
         }
         for index in 0..<pids.count {
             found += slots[index]
-            if slots[index].isEmpty { noStatusIcons.insert(pids[index]) }
+            if none[index] { noStatusIcons.insert(pids[index]) }
         }
+        none.deallocate()
         slots.deinitialize(count: pids.count)
         slots.deallocate()
 
@@ -351,7 +401,7 @@ final class AXElementScanner: @unchecked Sendable {
             guard !visible.isEmpty else { continue }
             for entry in visible {
                 guard let node = readNode(entry), node.role == "AXMenuItem", let rect = node.rect, rect.width > 4, rect.height > 4 else { continue }
-                result.append((entry, CGPoint(x: rect.midX, y: rect.midY), node.title, "AXMenuItem", rect))
+                result.append((entry, CGPoint(x: rect.midX, y: rect.midY), node.title, Self.openMenuItem, rect))
                 if depth < 3 { result += openMenuItems(under: entry, depth: depth + 1) } // an open submenu
             }
         }
@@ -467,7 +517,8 @@ final class AXElementScanner: @unchecked Sendable {
            clipFrame?.contains(CGPoint(x: rect.midX, y: rect.midY)) ?? true {
             let title = node.title.isEmpty ? extractTitle(for: element) : node.title
             let reported = role == "AXTextField" && actions.contains("AXOpen") ? Item.openableName : role ?? ""
-            rawTargets.append((element, CGPoint(x: rect.midX, y: rect.midY), title, reported, elementFrame))
+            let inMenu = reported == "AXMenuItem" && parentRole == "AXMenu"
+            rawTargets.append((element, CGPoint(x: rect.midX, y: rect.midY), title, inMenu ? Self.openMenuItem : reported, elementFrame))
         }
 
         if preferSearchPredicate && role == "AXWebArea" {
@@ -535,9 +586,10 @@ final class AXElementScanner: @unchecked Sendable {
         maxDepth: Int,
         out: inout [(AXUIElement, CGPoint, String, String, CGRect?)],
         hardLimit: Int,
-        clip: CGRect?
+        clip: CGRect?,
+        deadline: DispatchTime = .now() + .milliseconds(700)
     ) {
-        if out.count >= hardLimit || depth > maxDepth { return }
+        if out.count >= hardLimit || depth > maxDepth || DispatchTime.now() >= deadline { return }
         guard let node = readNode(element) else { return }
         let role = node.role ?? ""
         var childClip = clip
@@ -550,7 +602,7 @@ final class AXElementScanner: @unchecked Sendable {
             }
         }
         for child in node.children {
-            scanScrollable(child, depth: depth + 1, maxDepth: maxDepth, out: &out, hardLimit: hardLimit, clip: childClip)
+            scanScrollable(child, depth: depth + 1, maxDepth: maxDepth, out: &out, hardLimit: hardLimit, clip: childClip, deadline: deadline)
             if out.count >= hardLimit { return }
         }
     }
@@ -698,9 +750,10 @@ final class AXElementScanner: @unchecked Sendable {
         let title = copyStringAttribute(element, key: kAXTitleAttribute as String)?.lowercased() ?? ""
         let subrole = copyStringAttribute(element, key: kAXSubroleAttribute as String) ?? ""
 
-        if title == "desktop" || subrole == "AXSystemDialog" {
-            return true
-        }
+        if subrole == "AXSystemDialog" { return true }
+        // A real window (a Finder window on the Desktop folder, a full-screen video) is never the desktop.
+        if subrole == "AXStandardWindow" || subrole == "AXDialog" { return false }
+        if title == "desktop" { return true }
 
         guard let elementFrame = frame(of: element) else {
             return false

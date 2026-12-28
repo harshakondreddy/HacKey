@@ -11,6 +11,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate {
     private var statusItem: NSStatusItem?
     private let popover = NSPopover()
     private var outsideClickMonitor: Any?
+    private var isOnlyInstance = false
+    private var signalSources: [any DispatchSourceSignal] = []
     private lazy var model = PanelModel(coordinator: coordinator)
     /// The last app in front that is not HacKey, so the panel can offer "Turn off in <app>".
     private var lastApp: (id: String, name: String)?
@@ -20,6 +22,15 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate {
             print("[Hackey] another instance is already running")
             NSApp.terminate(nil)
             return
+        }
+        isOnlyInstance = true
+        // A plain kill or logout must still put Caps Lock back.
+        signalSources = [SIGTERM, SIGINT].map { number in
+            signal(number, SIG_IGN)
+            let source = DispatchSource.makeSignalSource(signal: number, queue: .main)
+            source.setEventHandler { MainActor.assumeIsolated { NSApp.terminate(nil) } }
+            source.resume()
+            return source
         }
 
         // The new shortcut is saved just after the recording ends, so refresh on the next turn.
@@ -46,13 +57,17 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate {
         statusItem?.button?.sendAction(on: [.leftMouseUp, .rightMouseUp])
 
         model.openPermissionHelp = { [weak self] in self?.popover.performClose(nil); self?.explainPermission() }
+        model.checkForUpdates = { [weak self] in self?.popover.performClose(nil); self?.checkForUpdates() }
         let host = NSHostingController(rootView: PanelView(model: model, quit: { NSApp.terminate(nil) }))
         host.sizingOptions = .preferredContentSize
         popover.contentViewController = host
         popover.behavior = .transient
         popover.delegate = self
-        coordinator.onAppearanceChange = { [weak self] look in self?.popover.appearance = look }
-        popover.appearance = coordinator.currentAppearance
+        coordinator.onAppearanceChange = { [weak self] look in self?.popover.appearance = look ?? Self.systemLook }
+    }
+
+    private static var systemLook: NSAppearance? {
+        NSAppearance(named: NSApp.effectiveAppearance.bestMatch(from: [.aqua, .darkAqua]) ?? .aqua)
     }
 
     private func noteFrontApp() {
@@ -69,6 +84,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate {
         if NSApp.currentEvent?.type == .rightMouseUp {
             let menu = NSMenu()
             let quit = NSMenuItem(title: "Quit HacKey", action: #selector(NSApplication.terminate(_:)), keyEquivalent: "q")
+            let update = NSMenuItem(title: "Check for Updates", action: #selector(checkForUpdates), keyEquivalent: "")
+            update.target = self
+            menu.addItem(update)
             menu.addItem(quit)
             statusItem?.menu = menu
             button.performClick(nil)
@@ -80,7 +98,14 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate {
         } else {
             noteFrontApp()
             refreshPanel()
+            // Left to itself the panel copies the menu bar, whose look follows the wallpaper rather than the theme.
+            popover.appearance = coordinator.currentAppearance ?? Self.systemLook
+            model.maxContentHeight = max(300, ((button.window?.screen ?? NSScreen.main)?.visibleFrame.height ?? 800) - 270)
             popover.show(relativeTo: button.bounds, of: button, preferredEdge: .minY)
+            if let window = popover.contentViewController?.view.window {
+                window.collectionBehavior.formUnion([.canJoinAllSpaces, .fullScreenAuxiliary])
+                window.makeKey()
+            }
             // A menu-bar app is never "active", so .transient alone ignores clicks in other apps.
             outsideClickMonitor = NSEvent.addGlobalMonitorForEvents(matching: [.leftMouseDown, .rightMouseDown, .otherMouseDown]) { [weak self] _ in
                 self?.popover.performClose(nil)
@@ -88,8 +113,42 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate {
         }
     }
 
+    private let updater = Updater()
+    private var updating = false
+
+    /// One click: check, install and relaunch. Says something only when there is nothing to do or it fails.
+    @objc private func checkForUpdates() {
+        guard !updating else { return }
+        updating = true
+        statusItem?.button?.appearsDisabled = true
+        Task { @MainActor in
+            defer {
+                updating = false
+                statusItem?.button?.appearsDisabled = false
+            }
+            do {
+                if let release = try await updater.check() {
+                    try await updater.install(release)
+                } else {
+                    tell("HacKey is up to date", "Version \(Updater.currentVersion) is the newest.")
+                }
+            } catch {
+                tell("Could not update HacKey", error.localizedDescription)
+            }
+        }
+    }
+
+    private func tell(_ title: String, _ detail: String) {
+        NSApp.activate(ignoringOtherApps: true)
+        let alert = NSAlert()
+        alert.messageText = title
+        alert.informativeText = detail
+        alert.runModal()
+    }
+
     func applicationWillTerminate(_ notification: Notification) {
-        coordinator.shutDown()
+        // A second copy that is quitting at once must not undo the first one's remap.
+        if isOnlyInstance { coordinator.shutDown() }
     }
 
     func popoverDidClose(_ notification: Notification) {

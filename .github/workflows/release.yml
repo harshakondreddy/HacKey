@@ -23,6 +23,18 @@ jobs:
       - name: Version from the tag
         if: startsWith(github.ref, 'refs/tags/v')
         run: echo "HACKEY_VERSION=${GITHUB_REF_NAME#v}" >> "$GITHUB_ENV"
+      # With the SIGNING_P12 secrets (scripts/setup-signing.sh) updates keep the Accessibility grant.
+      - name: Signing certificate
+        env:
+          SIGNING_P12: ${{ secrets.SIGNING_P12 }}
+          SIGNING_P12_PASSWORD: ${{ secrets.SIGNING_P12_PASSWORD }}
+        run: |
+          if [ -n "$SIGNING_P12" ]; then
+            scripts/import-signing.sh
+            echo "HACKEY_SIGN_IDENTITY=HacKey Release Signing" >> "$GITHUB_ENV"
+          else
+            echo "::warning::No signing secret: this build is ad-hoc signed and updating loses the Accessibility grant."
+          fi
       - name: Package
         run: scripts/package.sh
       - name: Keep the files

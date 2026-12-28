@@ -21,7 +21,9 @@ enum CapsLockRemap {
 
     /// True while a Caps Lock -> Option mapping is installed (ours, or an identical one left by a crashed run).
     static var isActive: Bool {
-        hidutil(["property", "--get", "UserKeyMapping"]).contains(String(capsLock))
+        // Both ends must match: a user's own Caps Lock mapping (to Escape, Control…) is left alone.
+        let mapping = hidutil(["property", "--get", "UserKeyMapping"])
+        return mapping.contains(String(capsLock)) && mapping.contains(String(leftOption))
     }
 
     static func set(_ on: Bool) {

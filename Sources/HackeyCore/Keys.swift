@@ -27,12 +27,18 @@ public struct KeyPress: Sendable {
     public let keyCode: UInt16
     public let modifiers: Modifiers
     public let isRepeat: Bool
+    /// Other ordinary keys being held down, for shortcuts made of several keys.
+    public let held: Set<UInt16>
+    /// The character this key has on a Latin layout; labels are Latin letters, so they are typed by it.
+    public let latin: String
 
-    public init(key: String, keyCode: UInt16, modifiers: Modifiers = [], isRepeat: Bool = false) {
+    public init(key: String, keyCode: UInt16, modifiers: Modifiers = [], isRepeat: Bool = false, held: Set<UInt16> = [], latin: String? = nil) {
         self.key = key
         self.keyCode = keyCode
         self.modifiers = modifiers
         self.isRepeat = isRepeat
+        self.held = held
+        self.latin = latin ?? key
     }
 }
 
@@ -40,15 +46,45 @@ public struct KeyCombo: Equatable, Sendable {
     public var key: String?
     public var keyCode: UInt16?
     public var modifiers: Modifiers
+    /// Further keys held together with `keyCode`, such as the J in ⌘⇧K+J.
+    public var extraKeyCodes: [UInt16]
 
-    public init(key: String? = nil, keyCode: UInt16? = nil, modifiers: Modifiers) {
+    /// Ordinary (non-modifier) keys a shortcut may hold.
+    public static let maxKeys = 3
+
+    public init(key: String? = nil, keyCode: UInt16? = nil, modifiers: Modifiers, extraKeyCodes: [UInt16] = []) {
         self.key = key
         self.keyCode = keyCode
         self.modifiers = modifiers
+        self.extraKeyCodes = extraKeyCodes
+    }
+
+    private var chord: Set<UInt16> { Set(extraKeyCodes + [keyCode].compactMap { $0 }) }
+
+    /// `press` is the start of this several-key shortcut: more keys are still needed.
+    public func isStarted(by press: KeyPress) -> Bool {
+        guard !extraKeyCodes.isEmpty, press.modifiers == modifiers else { return false }
+        return press.held.union([press.keyCode]).isStrictSubset(of: chord)
+    }
+
+    /// Two shortcuts clash when one would fire while typing the other.
+    public func conflicts(with other: KeyCombo) -> Bool {
+        guard modifiers == other.modifiers else { return false }
+        if chord.isEmpty || other.chord.isEmpty { return key != nil && key?.lowercased() == other.key?.lowercased() }
+        return chord.isSubset(of: other.chord) || other.chord.isSubset(of: chord)
+    }
+
+    /// Shortcuts every Mac app relies on; taking them over would be a trap.
+    public var isReserved: Bool {
+        guard extraKeyCodes.isEmpty, let keyCode else { return false }
+        // ⌘ + Q W C V X Z A S Tab Space
+        if modifiers == .command { return [12, 13, 8, 9, 7, 6, 0, 1, 48, 49].contains(keyCode) }
+        return modifiers == [.command, .shift] && keyCode == 48
     }
 
     public func matches(_ press: KeyPress) -> Bool {
         guard press.modifiers == modifiers else { return false }
+        if !extraKeyCodes.isEmpty { return press.held.union([press.keyCode]) == chord }
         if let keyCode { return press.keyCode == keyCode }
         if let key { return press.key == key.lowercased() }
         return false
@@ -60,8 +96,9 @@ public struct KeyCombo: Equatable, Sendable {
     /// Any modifier (⇧, ⌥, ⌃ or ⌘) with a key, or a function key alone. A bare letter would hijack typing.
     /// Note ⇧+letter and ⌥+letter stop those characters being typed while HacKey is running.
     public var isSafeGlobalShortcut: Bool {
-        guard keyCode != nil || !(key ?? "").isEmpty else { return false }
-        return !modifiers.isEmpty || keyCode.map(Self.functionKeys.contains) == true
+        guard keyCode != nil || !(key ?? "").isEmpty, !isReserved, chord.count <= Self.maxKeys else { return false }
+        if !modifiers.isEmpty { return true }
+        return extraKeyCodes.isEmpty && keyCode.map(Self.functionKeys.contains) == true
     }
 }
 
@@ -90,6 +127,7 @@ extension KeyCombo {
         let prefix = symbols.filter { modifiers.contains($0.0) }.map(\.1).joined()
         let name = keyCode.flatMap { Self.keyNames[$0] } ?? key?.uppercased()
             ?? keyCode.flatMap { Self.characters[$0] } ?? "?"
-        return prefix + name
+        let extras = extraKeyCodes.map { Self.keyNames[$0] ?? Self.characters[$0] ?? "?" }
+        return prefix + ([name] + extras).joined(separator: "+")
     }
 }

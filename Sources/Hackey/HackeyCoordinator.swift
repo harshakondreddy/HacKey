@@ -19,7 +19,8 @@ final class HackeyCoordinator {
 
     private lazy var hotkeys = HotkeyMonitor(
         onKey: { [weak self] press in self?.handle(press) ?? false },
-        onMouseDown: { [weak self] in self?.cancel() }
+        onMouseDown: { [weak self] in self?.cancel() },
+        onKeyUp: { [weak self] code in self?.finishRecording(released: code) }
     )
 
     func start() {
@@ -28,10 +29,27 @@ final class HackeyCoordinator {
         session.settings = SettingsFile.load(from: settingsURL)
         applyAppearanceAndKeys()
         hotkeys.start()
-        scanner.refreshScreens()
         if let app = NSWorkspace.shared.frontmostApplication, permissions.isTrusted(for: nil) {
             let scanner = scanner
-            DispatchQueue.global(qos: .utility).async { scanner.warmUp(frontmost: app) }
+            let screens = AXElementScanner.currentScreens()
+            scanner.queue.async {
+                scanner.apply(screens)
+                scanner.warmUp(frontmost: app)
+            }
+        }
+
+        // Labels drawn for one Space or monitor layout mean nothing on another.
+        let workspace = NSWorkspace.shared.notificationCenter
+        let stale: [(NotificationCenter, Notification.Name)] = [
+            (workspace, NSWorkspace.activeSpaceDidChangeNotification),
+            (workspace, NSWorkspace.willSleepNotification),
+            (workspace, NSWorkspace.sessionDidResignActiveNotification),
+            (.default, NSApplication.didChangeScreenParametersNotification),
+        ]
+        for (center, name) in stale {
+            center.addObserver(forName: name, object: nil, queue: .main) { [weak self] _ in
+                MainActor.assumeIsolated { self?.cancel() }
+            }
         }
 
         NSWorkspace.shared.notificationCenter.addObserver(
@@ -42,7 +60,7 @@ final class HackeyCoordinator {
                 guard let self, let app = NSWorkspace.shared.frontmostApplication,
                       app.bundleIdentifier != Bundle.main.bundleIdentifier, self.permissions.isTrusted(for: nil) else { return }
                 let scanner = self.scanner
-                DispatchQueue.global(qos: .utility).async { scanner.prepare(app) }
+                scanner.queue.async { scanner.prepare(app) }
             }
         }
     }
@@ -58,7 +76,43 @@ final class HackeyCoordinator {
     /// While set, the next key press with a modifier (or a function key) becomes that shortcut. Esc cancels.
     /// The global tap captures it, so no window has to be focused.
     var recordingSlot: ShortcutSlot? {
-        didSet { onRecordingChange?(recordingSlot) }
+        didSet {
+            recorded = []
+            if recordingSlot != nil { recordingHint = nil }
+            onRecordingChange?(recordingSlot)
+        }
+    }
+    /// Why the last attempt was refused, shown in the panel.
+    private(set) var recordingHint: String?
+    /// Keys held so far during a capture; the shortcut is taken when one is released.
+    private var recorded: [KeyPress] = []
+
+    private func finishRecording(released code: UInt16) {
+        guard let slot = recordingSlot, let first = recorded.first, recorded.contains(where: { $0.keyCode == code }) else { return }
+        let modifiers = recorded.reduce(into: Modifiers()) { $0.formUnion($1.modifiers) }
+        let combo = KeyCombo(key: first.latin, keyCode: first.keyCode, modifiers: modifiers,
+                             extraKeyCodes: recorded.dropFirst().map(\.keyCode))
+        let current = session.settings
+        let others = slot == .click ? [current.scroll] : [current.clickPrimary, current.clickSecondary]
+        if let reason = combo.isReserved ? "\(combo.display) belongs to macOS apps."
+            : !combo.isSafeGlobalShortcut ? "Hold ⌘, ⌥, ⌃ or ⇧ with it, and use at most \(KeyCombo.maxKeys) other keys."
+            : others.contains(where: { $0.conflicts(with: combo) }) ? "\(combo.display) clashes with the other mode's shortcut."
+            : nil {
+            recorded = []
+            recordingHint = reason
+            onRecordingChange?(recordingSlot)
+            return
+        }
+        var updated = current
+        if slot == .click {
+            updated.clickPrimary = combo
+            // The hidden second click shortcut must not block or shadow the new one.
+            if updated.clickSecondary.conflicts(with: combo) { updated.clickSecondary = combo }
+        } else {
+            updated.scroll = combo
+        }
+        recordingSlot = nil
+        update(updated)
     }
     var onRecordingChange: ((ShortcutSlot?) -> Void)?
     /// Tells the panel which look to use (nil: the system's).
@@ -158,31 +212,30 @@ final class HackeyCoordinator {
 
     /// When the current mode began; used to forgive still-held activation modifiers.
     private var activatedAt = DispatchTime.now()
+    /// Modifiers still held since the activation shortcut; released ones are never forgiven again.
+    private var lingering: Modifiers = []
 
     private func handle(_ original: KeyPress) -> Bool {
-        if let slot = recordingSlot {
+        if recordingSlot != nil {
             if original.keyCode == KeyCode.escape { recordingSlot = nil; return true }
-            let combo = KeyCombo(key: original.key, keyCode: original.keyCode, modifiers: original.modifiers)
-            // A bare letter is ignored (and swallowed) so the user can try again.
-            guard combo.isSafeGlobalShortcut else { return true }
-            var updated = session.settings
-            if slot == .click { updated.clickPrimary = combo } else { updated.scroll = combo }
-            recordingSlot = nil
-            update(updated)
+            if !original.isRepeat, recorded.count <= KeyCombo.maxKeys { recorded.append(original) }
             return true
         }
         var press = original
         // Right after ⌘⇧K people are usually still holding ⌘⇧ when they start typing, which
-        // would read as ⌘⇧S and exit the mode. For a moment, ignore those held modifiers.
+        // would read as ⌘⇧S and exit the mode. Ignore those modifiers until they are let go.
         let settings = session.settings
-        let isActivationKey = [settings.clickPrimary, settings.clickSecondary, settings.scroll].contains { $0.matches(original) }
-        let heldSince = DispatchTime.now().uptimeNanoseconds - activatedAt.uptimeNanoseconds
-        if session.mode != .idle, !isActivationKey, heldSince < 900_000_000 {
-            let held = settings.clickPrimary.modifiers.union(settings.clickSecondary.modifiers).union(settings.scroll.modifiers)
-            // Return with ⌘ is still a command-click, and Option picks labels, so only the activation set is dropped.
-            let isCommandReturn = original.modifiers == .command && original.keyCode == KeyCode.returnKey
-            if !isCommandReturn {
-                press = KeyPress(key: original.key, keyCode: original.keyCode, modifiers: original.modifiers.subtracting(held.subtracting(.option)), isRepeat: original.isRepeat)
+        let isActivationKey = [settings.clickPrimary, settings.clickSecondary, settings.scroll].contains { $0.matches(original) || $0.isStarted(by: original) }
+        if isActivationKey {
+            lingering = original.modifiers
+        } else if session.mode != .idle {
+            lingering.formIntersection(original.modifiers)
+            let heldSince = DispatchTime.now().uptimeNanoseconds - activatedAt.uptimeNanoseconds
+            // Return with ⌘ or ⇧ stays a command- or right-click, and Option picks labels.
+            let isReturn = original.keyCode == KeyCode.returnKey || original.keyCode == KeyCode.keypadEnter
+            if heldSince < 900_000_000, !isReturn {
+                press = KeyPress(key: original.key, keyCode: original.keyCode, modifiers: original.modifiers.subtracting(lingering.subtracting(.option)),
+                                 isRepeat: original.isRepeat, held: original.held, latin: original.latin)
             }
         }
         // Copied first: the check runs while `session` is being mutated.
@@ -221,6 +274,7 @@ final class HackeyCoordinator {
         for effect in effects {
             switch effect {
             case .scan(let mode):
+                expectMenu = false
                 activatedAt = .now()
                 generation += 1
                 let requested = generation
@@ -239,7 +293,10 @@ final class HackeyCoordinator {
                 overlay.hide()
             case .click(let index, let kind):
                 guard targets.indices.contains(index) else { continue }
-                click(targets[index], kind: kind)
+                // Outside the key handler: a slow app must not stall the event tap.
+                let target = targets[index]
+                expectMenu = kind == .right
+                DispatchQueue.main.async { self.click(target, kind: kind) }
             case .focusScrollArea(let index):
                 guard targets.indices.contains(index) else { continue }
                 // Scroll events go to whatever is under the pointer.
@@ -257,14 +314,16 @@ final class HackeyCoordinator {
             return
         }
 
-        scanner.refreshScreens()
+        let screens = AXElementScanner.currentScreens()
         let scanner = scanner
         let maxTargets = session.settings.maxTargets
         let waitForMenu = expectMenu && mode == .click
         expectMenu = false
         let start = DispatchTime.now()
         // The scan makes thousands of IPC calls; on the main thread it would freeze the keyboard tap.
-        DispatchQueue.global(qos: .userInteractive).async {
+        scanner.queue.async {
+            scanner.apply(screens)
+            scanner.menuExpected = waitForMenu
             var targets: [HintTarget]
             if mode == .scroll {
                 targets = scanner.scanScrollAreas()
@@ -314,7 +373,6 @@ final class HackeyCoordinator {
     private var expectMenu = false
 
     private func click(_ target: HintTarget, kind: ClickKind) {
-        expectMenu = kind == .right
         print("[Hackey] click \(kind) label '\(target.label)' \(target.role) '\(target.title.prefix(40))' at \(Int(target.point.x)),\(Int(target.point.y))")
         // The label belongs to this exact element, so use its own action when it has one.
         switch kind {

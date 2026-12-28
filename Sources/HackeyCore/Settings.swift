@@ -112,6 +112,10 @@ extension Settings: Codable {
         clickPrimary = combo(.clickPrimary, clickPrimary)
         clickSecondary = combo(.clickSecondary, clickSecondary)
         scroll = combo(.scroll, scroll)
+        // A hand-edited file with clashing shortcuts would make one mode unreachable.
+        if scroll.conflicts(with: clickPrimary) || scroll.conflicts(with: clickSecondary) {
+            (clickPrimary, clickSecondary, scroll) = (Settings().clickPrimary, Settings().clickSecondary, Settings().scroll)
+        }
         labelsOnlyMode = read(Bool.self, .labelsOnlyMode) ?? labelsOnlyMode
         continuousMode = read(Bool.self, .continuousMode) ?? continuousMode
         returnToClick = read(Bool.self, .returnToClick) ?? returnToClick
@@ -156,6 +160,7 @@ private struct StoredCombo: Codable {
     var key: String?
     var keyCode: UInt16?
     var modifiers: [String]
+    var extraKeyCodes: [UInt16]?
 
     private static let names: [(String, Modifiers)] = [
         ("command", .command), ("shift", .shift), ("option", .option), ("control", .control),
@@ -165,6 +170,7 @@ private struct StoredCombo: Codable {
         key = combo.key
         keyCode = combo.keyCode
         modifiers = Self.names.filter { combo.modifiers.contains($0.1) }.map(\.0)
+        extraKeyCodes = combo.extraKeyCodes.isEmpty ? nil : combo.extraKeyCodes
     }
 
     var combo: KeyCombo {
@@ -172,7 +178,7 @@ private struct StoredCombo: Codable {
         for (name, flag) in Self.names where modifiers.contains(name) {
             flags.insert(flag)
         }
-        return KeyCombo(key: key, keyCode: keyCode, modifiers: flags)
+        return KeyCombo(key: key, keyCode: keyCode, modifiers: flags, extraKeyCodes: extraKeyCodes ?? [])
     }
 }
 
