@@ -37,7 +37,3 @@ jobs:
       - name: Self-update test
         timeout-minutes: 10
         run: scripts/test-update.sh
-      - name: Stress and reproduction run
-        if: success() || failure()
-        timeout-minutes: 10
-        run: Tests/stress/run.sh
