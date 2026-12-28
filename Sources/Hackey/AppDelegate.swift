@@ -24,16 +24,14 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate {
             return
         }
         isOnlyInstance = true
-        // A plain kill or logout must still put Caps Lock back.
+        // A plain kill or logout must still put Caps Lock back. Handled off the main thread, which may be
+        // showing an alert.
         signalSources = [SIGTERM, SIGINT].map { number in
             signal(number, SIG_IGN)
-            let source = DispatchSource.makeSignalSource(signal: number, queue: .main)
-            // Not NSApp.terminate: that does nothing while an alert is open.
-            source.setEventHandler { [weak self] in
-                MainActor.assumeIsolated {
-                    self?.coordinator.shutDown()
-                    exit(0)
-                }
+            let source = DispatchSource.makeSignalSource(signal: number, queue: .global())
+            source.setEventHandler { @Sendable in
+                CapsLockRemap.set(false)
+                exit(0)
             }
             source.resume()
             return source
@@ -49,7 +47,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate {
         noteFrontApp()
         // First run without permission: say what is needed and why, once, instead of a silent icon.
         if !coordinator.isTrusted {
-            DispatchQueue.main.async { self.explainPermission() }
+            // Not DispatchQueue.main: an alert run from there would hold up every scan queued behind it.
+            RunLoop.main.perform { [weak self] in MainActor.assumeIsolated { self?.explainPermission() } }
         }
     }
 

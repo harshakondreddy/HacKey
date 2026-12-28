@@ -15,7 +15,9 @@ final class HackeyCoordinator {
     private var session = Session()
     private var targets: [HintTarget] = []
     /// Bumped on every scan and hide, so a superseded scan is discarded.
-    private var generation = 0
+    private var generation = 0 {
+        didSet { scanner.want(generation) }
+    }
 
     private lazy var hotkeys = HotkeyMonitor(
         onKey: { [weak self] press in self?.handle(press) ?? false },
@@ -322,6 +324,7 @@ final class HackeyCoordinator {
         let start = DispatchTime.now()
         // The scan makes thousands of IPC calls; on the main thread it would freeze the keyboard tap.
         scanner.queue.async {
+            guard scanner.isWanted(requested) else { return }
             scanner.apply(screens)
             scanner.menuExpected = waitForMenu
             var targets: [HintTarget]
@@ -357,6 +360,8 @@ final class HackeyCoordinator {
                     let elapsed = (DispatchTime.now().uptimeNanoseconds - start.uptimeNanoseconds) / 1_000_000
                     print("[Hackey] \(mode) scan took \(elapsed)ms, found \(found.count) targets")
                     self.targets = found
+                    // Nothing to label: say so, rather than ending without a sign.
+                    if found.isEmpty { NSSound.beep() }
                     self.apply(self.session.load(found.map { Item(title: $0.title, role: $0.role, label: $0.label) }))
                 }
             }

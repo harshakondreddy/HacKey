@@ -22,6 +22,12 @@ final class AXElementScanner: @unchecked Sendable {
     var quartzScreens: [CGRect] = []
     /// Nodes read by the last scan; printed by --dump-targets.
     var nodesRead = 0
+    /// The newest scan asked for. Older ones still waiting in the queue are skipped, or a burst of
+    /// shortcut presses would leave HacKey busy for a minute. Set from the main thread.
+    private let wantedLock = NSLock()
+    private var wanted = 0
+    func want(_ scan: Int) { wantedLock.lock(); wanted = scan; wantedLock.unlock() }
+    func isWanted(_ scan: Int) -> Bool { wantedLock.lock(); defer { wantedLock.unlock() }; return wanted == scan }
     /// Set for the scan that follows a right-click.
     var menuExpected = false
     private static let openMenuItem = "AXOpenMenuItem"
@@ -298,21 +304,16 @@ final class AXElementScanner: @unchecked Sendable {
         let withoutRows = Geometry.indicesWithoutEchoes(
             frames: afterRows.map { $0.4 }, roles: afterRows.map { $0.3 }, titles: afterRows.map { $0.2 }
         ).map { afterRows[$0] }
-        let filtered = filterByFocusedWindowIfAvailable(withoutRows, focusedFrame: focusedFrame)
+        let menus = withoutRows.filter { $0.3 == Self.openMenuItem }
+        let filtered = filterByFocusedWindowIfAvailable(withoutRows.filter { $0.3 != Self.openMenuItem }, focusedFrame: focusedFrame)
         let qualityFiltered = filterLowValueContainerTargets(filtered)
         let frameFiltered = filterByElementFrameQuality(qualityFiltered, focusedFrame: focusedFrame)
         // Keep the highest-priority targets, then label them in reading order.
         // Something above the top edge (a full-screen app's hidden toolbar) or scrolled off every screen cannot be seen.
         let screens = quartzScreens
-        let visibleOnly = frameFiltered.filter { target in screens.isEmpty || screens.contains { $0.contains(target.1) } }
+        let visibleOnly = (menus + frameFiltered).filter { target in screens.isEmpty || screens.contains { $0.contains(target.1) } }
         let prioritized = Array(visibleOnly.prefix(max(maxCount, 0)))
-        var system = systemTargets(frontmost: app)
-        // In full screen the menu bar is hidden but still reported; its badges would sit on the app's top edge.
-        if let window = roots.first, isFullScreen(window), let area = focusedFrame,
-           let screen = screens.first(where: { $0.contains(CGPoint(x: area.midX, y: area.midY)) }) {
-            system.removeAll { $0.3 == "AXMenuBarItem" && screen.contains($0.1) && $0.1.y < screen.minY + 40 }
-        }
-        var everything = prioritized + system
+        var everything = prioritized + systemTargets(frontmost: app)
         // An open menu (a right-click menu, or one from the menu bar) takes the keyboard: label only its items,
         // not the page behind it, and skip the separator lines.
         // Web pages often use menu-item roles for ordinary navigation, so those only count right after a right-click.
@@ -323,11 +324,6 @@ final class AXElementScanner: @unchecked Sendable {
         everything = everything.map { ($0.0, $0.1, $0.2, $0.3 == Self.openMenuItem ? "AXMenuItem" : $0.3, $0.4) }
         let mappedTargets = label(everything)
         return ClickScanResult(targets: mappedTargets, focusedFrame: focusedFrame)
-    }
-
-    private func isFullScreen(_ window: AXUIElement) -> Bool {
-        var raw: CFTypeRef?
-        return AXUIElementCopyAttributeValue(window, "AXFullScreen" as CFString, &raw) == .success && (raw as? Bool) == true
     }
 
     /// Reading order, then letters. Shared by window targets and system targets.
@@ -492,6 +488,8 @@ final class AXElementScanner: @unchecked Sendable {
         // Frames of 10pt or less are decoration; this is the same cut-off `frame(of:)` used.
         let elementFrame = node.rect.flatMap { $0.width > 10 && $0.height > 10 ? $0 : nil }
 
+        // A context menu may reach past its window, so nothing inside one is clipped to the window.
+        let clipFrame = role == "AXMenu" ? nil : clipFrame
         // Prune whole subtrees outside the window before paying to walk into them.
         if let clipFrame, let elementFrame, !clipFrame.intersects(elementFrame) {
             return

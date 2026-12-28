@@ -81,11 +81,13 @@ func clickZebra(_ name: String) {
     press(esc, wait: 0.3)
 }
 
+func isFull(_ w: NSWindow) -> Bool { w.styleMask.contains(.fullScreen) && w.isOnActiveSpace }
 // 1. normal window, then the same window full screen (its own Space)
 let window = makeWindow(NSRect(x: 200, y: 200, width: 500, height: 300))
 focus(window)
 clickZebra("windowed")
-window.toggleFullScreen(nil); pump(3)
+window.toggleFullScreen(nil); pump(5)
+report(isFull(window), "fixture really is full screen", "style=\(window.styleMask.contains(.fullScreen)) onActiveSpace=\(window.isOnActiveSpace) front=\(NSWorkspace.shared.frontmostApplication?.localizedName ?? "?")")
 clickZebra("fullscreen")
 window.toggleFullScreen(nil); pump(3)
 
@@ -116,19 +118,28 @@ clickZebra("after-hammering")
 let chrome = "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome"
 if FileManager.default.fileExists(atPath: chrome) {
     window.orderOut(nil)
-    let p = Process(); p.executableURL = URL(fileURLWithPath: chrome)
-    p.arguments = ["--user-data-dir=\(NSTemporaryDirectory())probe-chrome", "--no-first-run", "--no-default-browser-check", "--new-window", "chrome://newtab"]
-    p.standardOutput = FileHandle.nullDevice; p.standardError = FileHandle.nullDevice
-    try? p.run(); pump(8)
-    NSRunningApplication(processIdentifier: p.processIdentifier)?.activate(options: .activateIgnoringOtherApps); pump(2)
-    press(3, [.maskCommand, .maskControl], wait: 4) // ⌃⌘F full screen
+    let p = Process(); p.executableURL = URL(fileURLWithPath: "/usr/bin/open")
+    p.arguments = ["-na", "Google Chrome", "--args", "--user-data-dir=\(NSTemporaryDirectory())probe-chrome", "--no-first-run", "--no-default-browser-check", "chrome://newtab"]
+    try? p.run(); pump(10)
+    let browser = NSRunningApplication.runningApplications(withBundleIdentifier: "com.google.Chrome").last
+    browser?.activate(options: []); pump(2)
+    var front: CFTypeRef?
+    if let browser {
+        AXUIElementCopyAttributeValue(AXUIElementCreateApplication(browser.processIdentifier), kAXFocusedWindowAttribute as CFString, &front)
+    }
+    if let front { AXUIElementSetAttributeValue(front as! AXUIElement, "AXFullScreen" as CFString, kCFBooleanTrue) }
+    pump(5)
     press(17, [.maskCommand], wait: 3) // ⌘T new tab
+    var full: CFTypeRef?
+    if let front { AXUIElementCopyAttributeValue(front as! AXUIElement, "AXFullScreen" as CFString, &full) }
+    report((full as? Bool) == true && NSWorkspace.shared.frontmostApplication?.bundleIdentifier == "com.google.Chrome",
+           "chrome really is full screen and in front", "full=\(String(describing: full)) front=\(NSWorkspace.shared.frontmostApplication?.localizedName ?? "?")")
     clickMode()
-    let seen = overlays(p.processIdentifier == 0 ? 0 : pid)
+    let seen = overlays(pid)
     shot("chrome-fullscreen-newtab")
     report(!seen.isEmpty, "chrome full screen: labels visible on the active Space", "overlays=\(seen)")
     press(esc)
-    p.terminate(); pump(2)
+    browser?.terminate(); pump(2)
 }
 
 // 5. the menu-bar panel, as the user opens it
@@ -144,6 +155,78 @@ if AXUIElementCopyAttributeValue(ax, "AXExtrasMenuBar" as CFString, &bar) == .su
         press(esc)
     }
 }
+// 6. the shortcut recorder, driven through the panel like a person would
+let settingsURL = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0].appendingPathComponent("Hackey/settings.json")
+let original = try? Data(contentsOf: settingsURL)
+func attribute(_ e: AXUIElement, _ key: String) -> AnyObject? {
+    var raw: CFTypeRef?
+    return AXUIElementCopyAttributeValue(e, key as CFString, &raw) == .success ? raw : nil
+}
+func find(_ e: AXUIElement, _ label: String, _ depth: Int = 0) -> AXUIElement? {
+    if attribute(e, kAXRoleAttribute as String) as? String == "AXButton",
+       [kAXDescriptionAttribute, kAXTitleAttribute].contains(where: { attribute(e, $0 as String) as? String == label }) { return e }
+    guard depth < 14 else { return nil }
+    for child in attribute(e, kAXChildrenAttribute as String) as? [AXUIElement] ?? [] {
+        if let found = find(child, label, depth + 1) { return found }
+    }
+    return nil
+}
+func openPanel() {
+    guard let bar = attribute(ax, "AXExtrasMenuBar"), let item = (attribute(bar as! AXUIElement, kAXChildrenAttribute as String) as? [AXUIElement])?.first else { return }
+    AXUIElementPerformAction(item, kAXPressAction as CFString)
+    pump(1.5)
+}
+func key(_ code: CGKeyCode, _ down: Bool, _ flags: CGEventFlags) {
+    let e = CGEvent(keyboardEventSource: nil, virtualKey: code, keyDown: down)!
+    e.flags = flags; e.post(tap: .cghidEventTap); pump(0.08)
+}
+/// Press all keys in order, then release them.
+func chord(_ codes: [CGKeyCode], _ flags: CGEventFlags) {
+    codes.forEach { key($0, true, flags) }
+    codes.reversed().forEach { key($0, false, flags) }
+    pump(0.8)
+}
+func saved() -> [String: Any] {
+    let data = (try? Data(contentsOf: settingsURL)) ?? Data()
+    let all = (try? JSONSerialization.jsonObject(with: data)) as? [String: Any]
+    return all?["clickActivationPrimary"] as? [String: Any] ?? [:]
+}
+func record(_ name: String, _ codes: [CGKeyCode], _ flags: CGEventFlags, accepted: Bool) {
+    openPanel()
+    let app = AXUIElementCreateApplication(pid)
+    let windows = attribute(app, kAXWindowsAttribute as String) as? [AXUIElement] ?? []
+    let roots = windows + (attribute(app, kAXChildrenAttribute as String) as? [AXUIElement] ?? [])
+    guard let button = roots.lazy.compactMap({ find($0, "Click mode shortcut") }).first else {
+        report(false, "record \(name)", "shortcut button not found in the panel"); press(esc); return
+    }
+    let before = saved() as NSDictionary
+    AXUIElementPerformAction(button, kAXPressAction as CFString); pump(0.5)
+    chord(codes, flags)
+    let after = saved()
+    if accepted {
+        let keys = [after["keyCode"] as? Int ?? -1] + (after["extraKeyCodes"] as? [Int] ?? [])
+        report(keys == codes.map(Int.init), "record \(name)", "saved \(after)")
+    } else {
+        report(before.isEqual(to: after), "refuse \(name)", "saved \(after)")
+        shot("recorder-refused")
+        press(esc, wait: 0.3) // leaves the recorder
+    }
+    press(esc, wait: 0.5) // closes the panel
+    window.makeKeyAndOrderFront(nil); NSApp.activate(ignoringOtherApps: true); pump(1)
+}
+window.setFrame(NSRect(x: 200, y: 200, width: 500, height: 300), display: true)
+focus(window)
+let all: CGEventFlags = [.maskCommand, .maskShift, .maskAlternate, .maskControl]
+record("four modifiers + K", [40], all, accepted: true)
+record("⌘⇧ + K + J + L", [40, 38, 37], [.maskCommand, .maskShift], accepted: true)
+chord([37, 38, 40], [.maskCommand, .maskShift]); pump(1.5) // any order
+report(!overlays(pid).isEmpty, "three-key shortcut opens click mode")
+press(esc, wait: 0.5)
+record("⌘Q", [12], .maskCommand, accepted: false)
+record("the scroll shortcut", [38], [.maskCommand, .maskShift], accepted: false)
+record("four ordinary keys", [0, 1, 2, 3], [.maskCommand, .maskControl], accepted: false)
+if let original { try? original.write(to: settingsURL) }
+
 hackey.terminate()
 print("stress failures: \(failures)")
 exit(0)
