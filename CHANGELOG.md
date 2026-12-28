@@ -2,6 +2,9 @@
 
 All notable changes. Versions follow `VERSION`; each has a matching GitHub release.
 
+## Unreleased
+- If "Open at login" cannot be switched on, HacKey now says why instead of the switch just flipping back.
+
 ## 0.4.0
 - **Use Option key for HacKey** (optional): press Option by itself to show the letters, press it again to hide them.
 - **Scroll while typing** (optional): ⌥; scrolls up and ⌥' scrolls down; both keys can be changed.
