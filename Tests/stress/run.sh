@@ -1,0 +1,23 @@
+#!/bin/bash
+# Reproduction and stress run for a CI Mac (needs Accessibility and Screen Recording grants).
+# Screenshots are printed into the log as base64, between SHOT markers.
+set -uo pipefail
+cd "$(dirname "$0")/../.."
+bin="$(swift build --show-bin-path)"
+work="$(mktemp -d)"
+swiftc -o "$work/probe" Tests/stress/probe.swift || exit 1
+clang -fobjc-arc -framework Foundation -framework CoreGraphics -o "$work/vdisplay" Tests/stress/vdisplay.m
+scripts/ci-grant-accessibility.sh "$work/probe" "$bin/Hackey" /bin/bash
+# Light theme on a white wallpaper, the setup that was reported as washed out.
+defaults delete -g AppleInterfaceStyle 2>/dev/null
+"$work/vdisplay" & vd=$!
+sleep 4
+"$work/probe" "$bin/Hackey" "$work"
+kill $vd 2>/dev/null
+echo "--- hackey log (tail)"; grep -E "scan took|click |error|crash" "$work/hackey.log" | tail -40
+for f in "$work"/*.png; do
+  [ -e "$f" ] || continue
+  name="$(basename "$f" .png)"
+  sips -s format jpeg -s formatOptions 55 -Z 1100 "$f" --out "$work/$name.jpg" >/dev/null
+  echo "SHOT-BEGIN $name"; base64 -i "$work/$name.jpg" -b 200; echo "SHOT-END $name"
+done

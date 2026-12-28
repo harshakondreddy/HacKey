@@ -34,3 +34,6 @@ jobs:
           scripts/ci-grant-accessibility.sh "$bin/Hackey" "$bin/HackeyE2E" /bin/bash
       - name: End-to-end tests
         run: scripts/e2e.sh
+      - name: Stress and reproduction run
+        timeout-minutes: 10
+        run: Tests/stress/run.sh
