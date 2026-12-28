@@ -1,0 +1,25 @@
+name: Login item probe (temporary)
+on:
+  push:
+    branches: [claude/zealous-darwin-w6izc8]
+permissions:
+  contents: read
+jobs:
+  probe:
+    runs-on: macos-26-intel
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+      - name: Build like a release
+        run: |
+          sudo xcode-select -s "$(ls -d /Applications/Xcode_26*.app | sort -V | tail -1)"
+          HACKEY_SIGN_IDENTITY=- scripts/build-app.sh
+      - name: Try the login item from several places
+        run: |
+          sw_vers
+          try() { echo "=== $1"; "$1/Contents/MacOS/Hackey" --login-item on || true; "$1/Contents/MacOS/Hackey" --login-item off || true; }
+          try "$PWD/build/HacKey.app"
+          cp -R build/HacKey.app /Applications/ && try /Applications/HacKey.app
+          mkdir -p ~/Downloads && cp -R build/HacKey.app ~/Downloads/ && try ~/Downloads/HacKey.app
+          echo "=== released 0.4.0 signature"
+          curl -sL -o r.zip https://github.com/harshakondreddy/HacKey/releases/download/v0.4.0/HacKey-0.4.0.zip && ditto -x -k r.zip rel && codesign -dv --verbose=2 rel/HacKey.app 2>&1; codesign -d -r- rel/HacKey.app 2>&1

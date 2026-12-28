@@ -2,6 +2,7 @@ import AppKit
 import HackeyCore
 import SwiftUI
 import ApplicationServices
+import ServiceManagement
 import Dispatch
 
 @main
@@ -60,6 +61,20 @@ final class Hackey {
                 let f = t.elementFrame.map { "\(Int($0.minX)),\(Int($0.minY)) \(Int($0.width))x\(Int($0.height))" } ?? "-"
                 print("\(t.label)\t\(t.role)\t[\(f)]")
             }
+            return
+        }
+        // Debug aid: what macOS says about "Open at login" for this copy of the app.
+        if let flag = CommandLine.arguments.firstIndex(of: "--login-item") {
+            let action = CommandLine.arguments.indices.contains(flag + 1) ? CommandLine.arguments[flag + 1] : "status"
+            print("bundle: \(Bundle.main.bundlePath)")
+            print("status before: \(SMAppService.mainApp.status.rawValue)")
+            do {
+                if action == "on" { try SMAppService.mainApp.register() }
+                if action == "off" { try SMAppService.mainApp.unregister() }
+            } catch {
+                print("error: \(error)")
+            }
+            print("status after: \(SMAppService.mainApp.status.rawValue)")
             return
         }
         #if DEBUG
