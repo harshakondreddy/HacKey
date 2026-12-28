@@ -112,6 +112,11 @@ private func writePanelPreview(to path: String, arrowsOn: Bool, dark: Bool) {
     let model = PanelModel(coordinator: HackeyCoordinator())
     model.refresh(frontApp: ("com.example", "Slack"))
     if arrowsOn { model.settings.arrowLayerEnabled = true }
+    if CommandLine.arguments.contains("--scroll-custom") {
+        model.settings.typingScrollEnabled = true
+        model.settings.typingScrollHold = .custom
+    }
+    if CommandLine.arguments.contains("--tall") { (model.contentHeight, model.maxContentHeight) = (1300, 1300) }
     let host = NSHostingView(rootView: PanelView(model: model, quit: {}))
     host.appearance = NSAppearance(named: dark ? .darkAqua : .aqua)
     host.frame = NSRect(origin: .zero, size: host.fittingSize)

@@ -75,6 +75,27 @@ public struct Session: Sendable {
         self.settings = settings
     }
 
+    /// True when the labels may be swapped for fresh ones: nothing typed or chosen yet.
+    public var canRefresh: Bool {
+        mode == .click && loaded && query.isEmpty && labelBuffer.isEmpty && !focusChosen
+    }
+
+    /// The app, window or Space changed. Continuous Click mode labels the new one; anything else ends.
+    public mutating func follow() -> [Effect] {
+        guard settings.continuousMode, mode == .click else { return deactivate() }
+        let hidden = deactivate()
+        mode = .click
+        return hidden + [.rescan(.click)]
+    }
+
+    /// The page moved under the badges: take them down and label it again.
+    public mutating func relabel() -> [Effect] {
+        guard mode == .click else { return [] }
+        let hidden = deactivate()
+        mode = .click
+        return hidden + [.rescan(.click)]
+    }
+
     public var focusedIndex: Int? {
         visible.indices.contains(focus) ? visible[focus] : nil
     }
@@ -89,7 +110,7 @@ public struct Session: Sendable {
         }
 
         // The first keys of a several-key shortcut must not reach the app or the search.
-        if [settings.clickPrimary, settings.clickSecondary, settings.scroll].contains(where: { $0.isStarted(by: press) }),
+        if ([settings.clickPrimary, settings.clickSecondary] + (settings.scrollModeEnabled ? [settings.scroll] : [])).contains(where: { $0.isStarted(by: press) }),
            mode != .idle || canActivate() {
             return Response(consumed: true)
         }
@@ -151,7 +172,7 @@ public struct Session: Sendable {
 
     private func activationMode(for press: KeyPress) -> Mode? {
         if settings.clickPrimary.matches(press) || settings.clickSecondary.matches(press) { return .click }
-        if settings.scroll.matches(press) { return .scroll }
+        if settings.scrollModeEnabled, settings.scroll.matches(press) { return .scroll }
         return nil
     }
 
@@ -168,6 +189,13 @@ public struct Session: Sendable {
         }
         let isCommandClick = mode == .click && press.modifiers == .command
             && (press.keyCode == KeyCode.returnKey || press.keyCode == KeyCode.keypadEnter)
+        // Switching app, window, tab or Space keeps continuous mode going. Other shortcuts (⌘L, ⌘Space)
+        // may open something to type into, so they still end it.
+        let isSwitch = (press.modifiers.subtracting(.shift) == .command && (press.keyCode == KeyCode.tab || press.keyCode == KeyCode.grave))
+            || (press.modifiers.subtracting(.shift) == .control && (press.keyCode == KeyCode.tab || (123...126).contains(press.keyCode)))
+        if isSwitch, settings.continuousMode, mode == .click {
+            return Response(consumed: false, effects: follow())
+        }
         // Never trap system shortcuts such as Cmd+Tab or Cmd+Q.
         if !press.modifiers.isDisjoint(with: [.command, .control]), !isCommandClick {
             return Response(consumed: false, effects: deactivate())

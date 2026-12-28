@@ -103,32 +103,51 @@ struct PanelView: View {
                 .pickerStyle(.segmented)
                 .labelsHidden()
                 .accessibilityLabel("Appearance")
-                section("Shortcuts") {
-                    shortcutRow("Click mode", icon: "cursorarrow.click", slot: .click, combo: model.settings.clickPrimary, fallback: defaults.clickPrimary)
-                    shortcutRow("Scroll mode", icon: "arrow.up.and.down", slot: .scroll, combo: model.settings.scroll, fallback: defaults.scroll)
-                    if model.recording != nil {
-                        note(model.recordingHint ?? "Hold the modifiers, press up to 3 keys together, then let go.")
-                    }
-                }
                 section("Click mode") {
+                    shortcutRow("Shortcut", icon: "cursorarrow.click", slot: .click, combo: model.settings.clickPrimary, fallback: defaults.clickPrimary)
+                    if model.recording == .click { recordingNote }
+                    toggleRow("Use Option key for HacKey", icon: "option", caption: "Press Option by itself to show the letters. Press it again to hide them.",
+                              isOn: Binding(get: { model.settings.optionTapClick }, set: { on in model.change { $0.optionTapClick = on } }))
                     toggleRow("Search by name", icon: "magnifyingglass", caption: "Type a name to jump to it. Off: only the letter labels work.",
                               isOn: Binding(get: { !model.settings.labelsOnlyMode }, set: { on in model.change { $0.labelsOnlyMode = !on } }))
                     toggleRow("Press Return to click", icon: "return", caption: "Off: HacKey clicks by itself when one match is left and you stop typing. ⇧Return always right-clicks.",
                               isOn: Binding(get: { model.settings.returnToClick }, set: { on in model.change { $0.returnToClick = on } }))
-                    toggleRow("Continuous mode", icon: "repeat", caption: "Stay in Click mode after each click, until Esc.",
+                    toggleRow("Continuous mode", icon: "repeat", caption: "Stay in Click mode after each click or app switch, until Esc.",
                               isOn: Binding(get: { model.settings.continuousMode }, set: { on in model.change { $0.continuousMode = on } }))
                 }
-                section("Scroll mode") {
-                    pickerRow("Scroll keys", icon: "keyboard", selection: Binding(get: { model.settings.scrollKeys }, set: { v in model.change { $0.scrollKeys = v } })) {
-                        ForEach(ScrollKeys.allCases, id: \.self) { Text($0.title).tag($0) }
+                // Hidden unless switched on in settings.json (`scrollModeEnabled`).
+                if model.settings.scrollModeEnabled {
+                    section("Scroll mode") {
+                        shortcutRow("Shortcut", icon: "arrow.up.and.down", slot: .scroll, combo: model.settings.scroll, fallback: defaults.scroll)
+                        if model.recording == .scroll { recordingNote }
+                        pickerRow("Scroll keys", icon: "keyboard", selection: Binding(get: { model.settings.scrollKeys }, set: { v in model.change { $0.scrollKeys = v } })) {
+                            ForEach(ScrollKeys.allCases, id: \.self) { Text($0.title).tag($0) }
+                        }
+                        speedRow
+                        note("Arrow keys always scroll. Hold ⇧ to go ten times faster.")
                     }
-                    pickerRow("Speed", icon: "speedometer", selection: Binding(get: { model.settings.scrollSpeed }, set: { v in model.change { $0.scrollSpeed = v } })) {
-                        ForEach(Self.speeds, id: \.1) { Text($0.0).tag($0.1) }
-                        if !Self.speeds.contains(where: { $0.1 == model.settings.scrollSpeed }) {
-                            Text("Custom (\(model.settings.scrollSpeed))").tag(model.settings.scrollSpeed)
+                }
+                section("Scrolling") {
+                    toggleRow("Scroll while typing", icon: "arrow.up.arrow.down", caption: nil,
+                              isOn: Binding(get: { model.settings.typingScrollEnabled }, set: { on in model.change { $0.typingScrollEnabled = on } }))
+                    if model.settings.typingScrollEnabled {
+                        if !model.settings.scrollModeEnabled { speedRow }
+                        pickerRow("Hold", icon: "command", selection: Binding(get: { model.settings.typingScrollHold }, set: { v in model.change { $0.typingScrollHold = v } })) {
+                            ForEach(ScrollHold.allCases, id: \.self) { Text($0.title).tag($0) }
+                        }
+                        if model.settings.typingScrollHold == .custom {
+                            shortcutRow("Scroll up", icon: "arrow.up", slot: .scrollUp, combo: model.settings.typingScrollUp, fallback: defaults.typingScrollUp)
+                            shortcutRow("Scroll down", icon: "arrow.down", slot: .scrollDown, combo: model.settings.typingScrollDown, fallback: defaults.typingScrollDown)
+                            note(model.recording == .scrollUp || model.recording == .scrollDown
+                                 ? model.recordingHint ?? "Hold ⌘, ⌥ or ⌃, press one key, then let go."
+                                 : "These scroll under the pointer. Other apps no longer get them.")
+                        } else {
+                        pickerRow("Press", icon: "textformat.abc", selection: Binding(get: { model.settings.typingScrollKeys }, set: { v in model.change { $0.typingScrollKeys = v } })) {
+                            ForEach(ScrollKeys.allCases, id: \.self) { Text($0.title).tag($0) }
+                        }
+                        note("Hold \(model.settings.typingScrollHold.title) and press \(model.settings.typingScrollKeys.letters.map { $0.uppercased() }.joined(separator: " ")) to scroll ↑ ← ↓ → under the pointer.\(model.settings.typingScrollHold.modifiers.contains(.shift) ? "" : " Add ⇧ to go faster.") Other apps no longer get these keys.")
                         }
                     }
-                    note("Arrow keys always scroll. Hold ⇧ to go ten times faster.")
                 }
                 section("Arrow keys while typing") {
                     toggleRow("Use letters as arrow keys", icon: "arrow.left.arrow.right", caption: nil,
@@ -141,14 +160,18 @@ struct PanelView: View {
                             ForEach(ScrollKeys.allCases, id: \.self) { Text($0.title).tag($0) }
                         }
                         note(arrowNote)
+                        let taken = model.settings.arrowKeysTakenByScroll
+                        if !taken.isEmpty {
+                            note("⚠︎ Scroll while typing also uses \(taken.map { $0.uppercased() }.joined(separator: " ")), so those combinations scroll instead. Pick another Hold there to keep both.")
+                        }
                     }
+                    toggleRow("Caps Lock works as Option", icon: "capslock", caption: "Option under your left little finger. Normal again when you turn this off or quit HacKey.",
+                              isOn: Binding(get: { model.settings.capsLockAsOption }, set: { on in model.change { $0.capsLockAsOption = on } }))
                 }
                 section("General") {
                     pickerRow("Label size", icon: "textformat.size", selection: Binding(get: { model.settings.labelSize }, set: { v in model.change { $0.labelSize = v } })) {
                         ForEach(LabelSize.allCases, id: \.self) { Text($0.title).tag($0) }
                     }
-                    toggleRow("Caps Lock works as Option", icon: "capslock", caption: "Option under your left little finger. Normal again when you turn this off or quit HacKey.",
-                              isOn: Binding(get: { model.settings.capsLockAsOption }, set: { on in model.change { $0.capsLockAsOption = on } }))
                     toggleRow("Open at login", icon: "power", caption: nil, isOn: Binding(get: { model.launchAtLogin }, set: { model.setLaunchAtLogin($0) }))
                     if let app = model.frontApp {
                         let ignored = model.settings.ignoredBundleIDs.contains(app.id)
@@ -172,6 +195,19 @@ struct PanelView: View {
         .frame(width: 360)
         // Opaque: the popover's own material lets a light wallpaper wash everything out.
         .background(Color(nsColor: .windowBackgroundColor))
+    }
+
+    private var recordingNote: some View {
+        note(model.recordingHint ?? "Hold the modifiers, press up to 3 keys together, then let go.")
+    }
+
+    private var speedRow: some View {
+        pickerRow("Speed", icon: "speedometer", selection: Binding(get: { model.settings.scrollSpeed }, set: { v in model.change { $0.scrollSpeed = v } })) {
+            ForEach(Self.speeds, id: \.1) { Text($0.0).tag($0.1) }
+            if !Self.speeds.contains(where: { $0.1 == model.settings.scrollSpeed }) {
+                Text("Custom (\(model.settings.scrollSpeed))").tag(model.settings.scrollSpeed)
+            }
+        }
     }
 
     private var arrowNote: String {
@@ -276,19 +312,35 @@ struct PanelView: View {
         }
     }
 
+    private static func spokenName(_ slot: HackeyCoordinator.ShortcutSlot) -> String {
+        switch slot {
+        case .click: return "Click mode"
+        case .scroll: return "Scroll mode"
+        case .scrollUp: return "Scroll up"
+        case .scrollDown: return "Scroll down"
+        }
+    }
+
     private func shortcutRow(_ title: String, icon: String, slot: HackeyCoordinator.ShortcutSlot, combo: KeyCombo, fallback: KeyCombo) -> some View {
         HStack(spacing: 10) {
             iconBadge(icon)
             Text(title)
             Spacer(minLength: 8)
-            if combo != fallback {
-                Button { model.change { if slot == .click { $0.clickPrimary = fallback } else { $0.scroll = fallback } } } label: {
+            if combo.display != fallback.display {
+                Button { model.change {
+                    switch slot {
+                    case .click: $0.clickPrimary = fallback
+                    case .scroll: $0.scroll = fallback
+                    case .scrollUp: $0.typingScrollUp = fallback
+                    case .scrollDown: $0.typingScrollDown = fallback
+                    }
+                } } label: {
                     Image(systemName: "arrow.counterclockwise")
                 }
-                .buttonStyle(.borderless).help("Back to \(fallback.display)").accessibilityLabel("Reset \(title) shortcut")
+                .buttonStyle(.borderless).help("Back to \(fallback.display)").accessibilityLabel("Reset \(Self.spokenName(slot)) shortcut")
             }
             Button(model.recording == slot ? "Press keys… (Esc cancels)" : combo.display) { model.record(slot) }
-                .accessibilityLabel("\(title) shortcut")
+                .accessibilityLabel("\(Self.spokenName(slot)) shortcut")
                 // Keys are captured by the event tap, which does not exist without the permission.
                 .disabled(!model.trusted)
         }

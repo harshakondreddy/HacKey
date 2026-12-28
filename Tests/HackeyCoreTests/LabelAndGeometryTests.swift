@@ -91,3 +91,33 @@ func fuzzyMatching(title: String, needle: String, matches: Bool) {
     // The icon-view group has no name field inside it, so it stays.
     #expect(kept == [1, 2])
 }
+
+@Test func groupEchoingALinkIsDropped() {
+    let points = [CGPoint(x: 10, y: 10), CGPoint(x: 10, y: 11), CGPoint(x: 80, y: 10)]
+    let kinds = ["AXLink", "AXGroup", "AXGroup"]
+    #expect(Geometry.withoutGroupEchoes(points: points, kinds: kinds, titles: ["Home", "Home", "Home"]) == [0, 2])
+}
+
+@Test func aPointUnderAnotherAppsWindowIsCovered() {
+    let windows: [(pid: Int32, frame: CGRect)] = [
+        (2, CGRect(x: 100, y: 0, width: 100, height: 100)),
+        (1, CGRect(x: 0, y: 0, width: 150, height: 100)),
+        (3, CGRect(x: 0, y: 0, width: 400, height: 400)),
+    ]
+    #expect(Geometry.isCovered(CGPoint(x: 120, y: 50), in: windows, app: 1))
+    #expect(!Geometry.isCovered(CGPoint(x: 50, y: 50), in: windows, app: 1))
+    // Outside every window of its own (and everything else): leave it.
+    #expect(!Geometry.isCovered(CGPoint(x: 500, y: 500), in: windows, app: 1))
+}
+
+@Test func badgesStayOffTheContent() {
+    let badge = CGSize(width: 22, height: 16)
+    // A file name: the badge ends just inside its left edge.
+    let row = Geometry.badgeAnchor(element: CGRect(x: 100, y: 0, width: 90, height: 18), badge: badge)
+    #expect(row.x + badge.width / 2 == 105 && row.y == 9)
+    // A calculator button: inside, below the digit.
+    let button = Geometry.badgeAnchor(element: CGRect(x: 0, y: 0, width: 48, height: 48), badge: badge)
+    #expect(button.x == 24 && button.y == 40)
+    // A toolbar icon: half below it.
+    #expect(Geometry.badgeAnchor(element: CGRect(x: 0, y: 0, width: 24, height: 20), badge: badge).y == 20)
+}

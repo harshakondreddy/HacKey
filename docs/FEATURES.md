@@ -24,7 +24,7 @@ Goal: do everything from the keyboard, without moving a hand to the mouse or the
 - Open menus (right-click or menu bar) take over: only their items are labelled.
 - Settings: Search by name, Press Return to click (off = clicks by itself 0.4 s after you stop typing when one match is left), Continuous mode (stay in Click mode after each click until Esc).
 
-**Scroll mode** (⇧⌘J): digits pick a scroll area (biggest is 0). `H J K L`, `I J K L` or `W A S D` (your choice) and the arrow keys scroll; ⇧ goes 10x. Settings: scroll keys, speed. Falls back to scrolling the window when an app has no scroll area.
+**Scroll mode** (hidden and off; set `"scrollModeEnabled": true` in settings.json, then ⇧⌘J): digits pick a scroll area (biggest is 0). `H J K L`, `I J K L` or `W A S D` (your choice) and the arrow keys scroll; ⇧ goes 10x. Settings: scroll keys, speed. Falls back to scrolling the window when an app has no scroll area.
 
 **Arrow keys while typing** (off by default): hold Option, Command or Control and press I J K L (or H J K L / W A S D) to send arrow keys in any app; ⇧ selects, ⌘ jumps. Skipped in Click/Scroll mode and in apps you turned HacKey off for.
 

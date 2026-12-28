@@ -128,7 +128,6 @@ final class OverlayCanvasView: NSView {
     }
 
     private func drawLabel(for target: HintTarget) {
-        let anchor = labelAnchorPoint(for: target)
         let text = target.label.uppercased()
         let isFocused = target.id == focusedID
 
@@ -146,6 +145,7 @@ final class OverlayCanvasView: NSView {
         let paddingY: CGFloat = labelFontSize * 0.14
         let width = size.width + paddingX * 2
         let height = size.height + paddingY
+        let anchor = labelAnchorPoint(for: target, badge: CGSize(width: width, height: height))
         var rect = Geometry.badgeRect(anchor: anchor, size: CGSize(width: width, height: height), bounds: bounds.size)
         // Step sideways, never down: a badge pushed onto the next row looks like it belongs to that row.
         // shortcut: up to 4 steps; a very dense cluster can still overlap.
@@ -182,20 +182,14 @@ final class OverlayCanvasView: NSView {
         text.draw(at: NSPoint(x: rect.minX + paddingX, y: rect.minY + paddingY / 2), withAttributes: attrs)
     }
 
-    /// Anchors the badge beside the element's label (instead of dead-center) so
-    /// it doesn't cover the icon/text it's labeling. Falls back to the raw center point
-    /// when the scanner couldn't determine the element's frame.
-    private func labelAnchorPoint(for target: HintTarget) -> CGPoint {
+    /// Beside or under the element's content; the raw centre point when the scanner has no frame for it.
+    private func labelAnchorPoint(for target: HintTarget, badge: CGSize) -> CGPoint {
         guard let frame = target.elementFrame else {
             return convertFromGlobal(target.point)
         }
-        // The badge must sit unmistakably on its own element. Small controls (stacked tabs, toolbar
-        // buttons) use the centre, since a corner is the boundary with the neighbour. Wide elements
-        // use the start of their first line, next to the name; the far right edge can be 700pt away.
-        let global = frame.width >= 80
-            ? CGPoint(x: frame.minX + 6, y: frame.minY + min(frame.height / 2, 14))
-            : CGPoint(x: frame.midX, y: frame.midY)
-        return convertFromGlobal(global)
+        // Menu-bar names always take their badge underneath, so the name stays readable.
+        if target.role == "AXMenuBarItem" { return convertFromGlobal(CGPoint(x: frame.midX, y: frame.maxY + max(0, badge.height / 2 - 6))) }
+        return convertFromGlobal(Geometry.badgeAnchor(element: frame, badge: badge))
     }
 
     // Light gray, leaning toward white, with high contrast against both light and dark

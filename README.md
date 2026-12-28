@@ -63,7 +63,6 @@ You only do this once per install. After an update you also need to switch HacKe
 | Action | Default shortcut |
 |---|---|
 | Click mode on/off | `⇧⌘K` (also `⌥⌘K` until you set your own) |
-| Scroll mode on/off | `⇧⌘J` |
 
 ### Click mode
 Labels appear. Then:
@@ -75,8 +74,10 @@ Labels appear. Then:
 - Open menus take over: after you open a menu (right-click or menu bar), only its items are labelled.
 - Return with nothing typed does nothing.
 
-### Scroll mode
-Digits pick a scroll area (the biggest one is 0). Scroll with the arrow keys or the letters you chose (`H J K L`, `I J K L` or `W A S D`). Hold ⇧ to go ten times as far. Apps with no scroll area scroll the window.
+### Scroll while typing (optional)
+Press ⌥; to scroll up and ⌥' to scroll down (instead of typing … and æ), record your own shortcuts, or hold two modifiers with letters, to scroll whatever is under the pointer, without entering a mode. Off by default.
+
+**Use Option key for HacKey** (optional): press and release Option by itself to show the letters; press it again to hide them.
 
 ### Arrow keys while typing (optional)
 Hold Option, Command or Control and press `I J K L` (or `H J K L` / `W A S D`) to send arrow keys in any app, so your hands stay on the home row. ⇧ selects text; with Option held, ⌘ jumps to the line start or end. Off by default. Option takes over ⌥I/J/K/L (special characters), Command takes over ⌘I/J/K/L; the panel tells you which.
@@ -86,9 +87,8 @@ Click the menu-bar icon (right-click for Quit).
 
 | Section | What you can change |
 |---|---|
-| Shortcuts | Click and Scroll shortcuts. Click one, hold any of ⇧ ⌥ ⌃ ⌘, press up to 3 keys together and let go (or a function key alone). Bare letters, ⌘Q, ⌘Tab, ⌘C and the like, and clashes are refused. ↺ resets. A several-key shortcut also takes over its first keys (⌘⇧K+J stops ⌘⇧J reaching apps). |
-| Click mode | **Search by name** (off: labels only, a full label clicks at once). **Press Return to click** (off: HacKey clicks by itself 0.4 s after you stop typing, once one match is left; ⇧Return still right-clicks). **Continuous mode** (stay in Click mode after each click, until Esc). |
-| Scroll mode | Scroll keys, speed. |
+| Click mode | **Shortcut**: Click it, hold any of ⇧ ⌥ ⌃ ⌘, press up to 3 keys together and let go (or a function key alone). Bare letters, ⌘Q, ⌘Tab, ⌘C and the like, and clashes are refused. ↺ resets. A several-key shortcut also takes over its first keys (⌘⇧K+J stops ⌘⇧J reaching apps). **Search by name** (off: labels only, a full label clicks at once). **Press Return to click** (off: HacKey clicks by itself 0.4 s after you stop typing, once one match is left; ⇧Return still right-clicks). **Continuous mode** (stay in Click mode after each click or app switch, until Esc). |
+| Scrolling | Scroll while typing: on/off, speed, hold keys or your own shortcuts. |
 | Arrow keys while typing | On/off, hold key, letters. |
 | Top of the panel | **Appearance**: System (follows macOS), Light or Dark, for the panel and the badges. |
 | General | **Label size** (Small, Medium, Large letters in the badges). **Caps Lock works as Option** (remaps Caps Lock with macOS's own `hidutil`, needs no extra permission; undone when you turn it off or quit HacKey, or restart the Mac). Open at login. Turn HacKey off in the app you were just using. |

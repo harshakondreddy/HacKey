@@ -232,6 +232,11 @@ final class AXElementScanner: @unchecked Sendable {
         let deadline = DispatchTime.now() + .milliseconds(intensity == .full ? 1500 : 700)
 
         let appElement = AXUIElementCreateApplication(app.processIdentifier)
+        let open = popupMenuItems(of: app.processIdentifier, element: appElement)
+        if !open.isEmpty {
+            let items = open.map { ($0.0, $0.1, $0.2, "AXMenuItem", $0.4) }
+            return ClickScanResult(targets: label(items), focusedFrame: nil)
+        }
         enableManualAccessibility(on: appElement, bundleID: bundleID)
         let windows = copyArrayAttribute(appElement, key: kAXWindowsAttribute as String)
         let realWindows = windows.filter { !isDesktopLikeWindow($0) }
@@ -312,7 +317,12 @@ final class AXElementScanner: @unchecked Sendable {
         // Something above the top edge (a full-screen app's hidden toolbar) or scrolled off every screen cannot be seen.
         let screens = quartzScreens
         let visibleOnly = (menus + frameFiltered).filter { target in screens.isEmpty || screens.contains { $0.contains(target.1) } }
-        let prioritized = Array(visibleOnly.prefix(max(maxCount, 0)))
+        // A floating window of another app can sit on the front window; a label there would click that window instead.
+        let above = coveringWindows(onScreenWindows(), app: app.processIdentifier)
+        let uncovered = visibleOnly.filter {
+            $0.3 == Self.openMenuItem || !Geometry.isCovered($0.1, in: above, app: app.processIdentifier)
+        }
+        let prioritized = Array(uncovered.prefix(max(maxCount, 0)))
         var everything = prioritized + systemTargets(frontmost: app)
         // An open menu (a right-click menu, or one from the menu bar) takes the keyboard: label only its items,
         // not the page behind it, and skip the separator lines.
@@ -328,7 +338,8 @@ final class AXElementScanner: @unchecked Sendable {
 
     /// Reading order, then letters. Shared by window targets and system targets.
     private func label(_ list: [RawTarget]) -> [HintTarget] {
-        let unique = Geometry.uniqueIndices(points: list.map { $0.1 }, kinds: list.map { $0.3 }).map { list[$0] }
+        let single = Geometry.withoutGroupEchoes(points: list.map { $0.1 }, kinds: list.map { $0.3 }, titles: list.map { $0.2 }).map { list[$0] }
+        let unique = Geometry.uniqueIndices(points: single.map { $0.1 }, kinds: single.map { $0.3 }).map { single[$0] }
         let ordered = Geometry.readingOrder(unique.map { $0.1 }).map { unique[$0] }
         return zip(ordered, Labels.letters(count: ordered.count)).map { item, label in
             HintTarget(axElement: item.0, point: item.1, title: item.2, role: item.3, label: label, elementFrame: item.4)
@@ -385,8 +396,12 @@ final class AXElementScanner: @unchecked Sendable {
             let list = copyArrayAttribute(AXUIElementCreateApplication(dock), key: kAXChildrenAttribute as String).first
             found += items(in: list, role: "AXDockItem")
         }
-        // An auto-hidden Dock reports positions off screen; skip those.
-        return found.filter(onScreen)
+        // An auto-hidden Dock reports positions off screen; skip those. A hidden menu bar (full screen) does not,
+        // so its items count only while the menu bar's own window is showing.
+        let bars = onScreenWindows().filter { $0.layer == Int(CGWindowLevelForKey(.mainMenuWindow)) }.map(\.frame)
+        return found.filter { target in
+            onScreen(target) && (target.3 != "AXMenuBarItem" || bars.contains { $0.contains(target.1) })
+        }
     }
 
     /// Items of the menu hanging off `owner`, but only when it is open: a closed menu has no visible children.
@@ -609,6 +624,9 @@ final class AXElementScanner: @unchecked Sendable {
         guard let role = normalizeRole(role) else {
             return false
         }
+
+        // Some apps (WhatsApp) give their titles a press action that does nothing.
+        if role == "AXHeading" { return false }
 
         if containerRolesToSkip.contains(role) {
             return false
@@ -958,6 +976,56 @@ final class AXElementScanner: @unchecked Sendable {
             || bundleID.lowercased().contains("chrome")
             || bundleID.lowercased().contains("slack")
             || bundleID.lowercased().contains("electron")
+    }
+
+    /// Items of the app's open pop-up and right-click menus, found through the menu's own window.
+    private func popupMenuItems(of pid: pid_t, element app: AXUIElement) -> [RawTarget] {
+        let level = Int(CGWindowLevelForKey(.popUpMenuWindow))
+        var found: [RawTarget] = []
+        for window in onScreenWindows() where window.pid == pid && window.layer == level {
+            var hit: AXUIElement?
+            guard AXUIElementCopyElementAtPosition(app, Float(window.frame.midX), Float(window.frame.midY), &hit) == .success else { continue }
+            var current = hit
+            for _ in 0..<4 {
+                guard let element = current, let node = readNode(element) else { break }
+                if node.role == kAXMenuRole as String {
+                    for child in node.children {
+                        guard let item = readNode(child), item.role == "AXMenuItem", let rect = item.rect, rect.width > 4, rect.height > 4,
+                              !(item.title.isEmpty && rect.height < 14) else { continue }
+                        found.append((child, CGPoint(x: rect.midX, y: rect.midY), item.title, Self.openMenuItem, rect))
+                    }
+                    break
+                }
+                current = copyElementAttribute(element, key: kAXParentAttribute as String)
+            }
+        }
+        return found
+    }
+
+    private func onScreenWindows() -> [(pid: pid_t, layer: Int, frame: CGRect)] {
+        let list = CGWindowListCopyWindowInfo([.optionOnScreenOnly, .excludeDesktopElements], kCGNullWindowID) as? [[String: Any]]
+        return (list ?? []).compactMap { info in
+            guard let pid = info[kCGWindowOwnerPID as String] as? pid_t,
+                  let layer = info[kCGWindowLayer as String] as? Int,
+                  let alpha = info[kCGWindowAlpha as String] as? Double, alpha > 0.1,
+                  let bounds = info[kCGWindowBounds as String] as? NSDictionary,
+                  let frame = CGRect(dictionaryRepresentation: bounds) else { return nil }
+            return (pid, layer, frame)
+        }
+    }
+
+    /// Windows that can hide the front app's content: normal and floating ones. Left out: our own, full-screen
+    /// sheets of glass (screen tints and annotation tools), and the system services that draw another app's
+    /// Open and Save panels.
+    private func coveringWindows(_ windows: [(pid: pid_t, layer: Int, frame: CGRect)], app: pid_t) -> [(pid: Int32, frame: CGRect)] {
+        let screens = quartzScreens
+        let own = ProcessInfo.processInfo.processIdentifier
+        return windows.filter { window in
+            guard window.layer >= 0, window.layer < Int(CGWindowLevelForKey(.dockWindow)), window.pid != own else { return false }
+            if window.pid == app { return true }
+            if window.layer > 0, screens.contains(where: { window.frame.contains($0) }) { return false }
+            return NSRunningApplication(processIdentifier: window.pid)?.bundleIdentifier?.hasPrefix("com.apple.appkit.xpc") != true
+        }.map { (pid: $0.pid, frame: $0.frame) }
     }
 
     private func cgWindowFrame(for pid: pid_t) -> CGRect? {

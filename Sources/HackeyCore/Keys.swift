@@ -16,6 +16,9 @@ public enum KeyCode {
     public static let j: UInt16 = 38
     public static let k: UInt16 = 40
     public static let tab: UInt16 = 48
+    public static let semicolon: UInt16 = 41
+    public static let quote: UInt16 = 39
+    public static let grave: UInt16 = 50
     public static let delete: UInt16 = 51
     public static let escape: UInt16 = 53
     public static let keypadEnter: UInt16 = 76
@@ -115,7 +118,7 @@ extension KeyCombo {
         let pairs: [(UInt16, String)] = [
             (0, "A"), (1, "S"), (2, "D"), (3, "F"), (4, "H"), (5, "G"), (6, "Z"), (7, "X"), (8, "C"), (9, "V"),
             (11, "B"), (12, "Q"), (13, "W"), (14, "E"), (15, "R"), (16, "Y"), (17, "T"), (31, "O"), (32, "U"),
-            (34, "I"), (35, "P"), (37, "L"), (38, "J"), (40, "K"), (45, "N"), (46, "M"),
+            (34, "I"), (35, "P"), (39, "'"), (41, ";"), (37, "L"), (38, "J"), (40, "K"), (45, "N"), (46, "M"),
             (18, "1"), (19, "2"), (20, "3"), (21, "4"), (23, "5"), (22, "6"), (26, "7"), (28, "8"), (25, "9"), (29, "0"),
         ]
         return Dictionary(uniqueKeysWithValues: pairs)

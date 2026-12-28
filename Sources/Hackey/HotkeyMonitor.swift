@@ -9,6 +9,8 @@ import HackeyCore
 final class HotkeyMonitor: @unchecked Sendable {
     private let onKey: @MainActor (KeyPress) -> Bool
     private let onMouseDown: @MainActor () -> Void
+    private let onOptionTap: @MainActor () -> Void
+    private var tap = ModifierTap()
     private var eventTap: CFMachPort?
     private var runLoopSource: CFRunLoopSource?
     private var retryTimer: Timer?
@@ -19,10 +21,12 @@ final class HotkeyMonitor: @unchecked Sendable {
     private let onKeyUp: @MainActor (UInt16) -> Void
 
     init(onKey: @escaping @MainActor (KeyPress) -> Bool, onMouseDown: @escaping @MainActor () -> Void,
+         onOptionTap: @escaping @MainActor () -> Void,
          onKeyUp: @escaping @MainActor (UInt16) -> Void) {
         self.onKeyUp = onKeyUp
         self.onKey = onKey
         self.onMouseDown = onMouseDown
+        self.onOptionTap = onOptionTap
     }
 
     @MainActor
@@ -77,7 +81,7 @@ final class HotkeyMonitor: @unchecked Sendable {
     }
 
     private func createTap() -> Bool {
-        let types: [CGEventType] = [.keyDown, .keyUp, .leftMouseDown, .rightMouseDown]
+        let types: [CGEventType] = [.keyDown, .keyUp, .leftMouseDown, .rightMouseDown, .otherMouseDown, .scrollWheel, .flagsChanged]
         let mask = types.reduce(CGEventMask(0)) { $0 | (1 << $1.rawValue) }
 
         guard let tap = CGEvent.tapCreate(
@@ -110,6 +114,22 @@ final class HotkeyMonitor: @unchecked Sendable {
     /// Returns true to block the event. Runs on the main run loop.
     private func handle(type: CGEventType, event: CGEvent) -> Bool {
         switch type {
+        case .flagsChanged:
+            var modifiers: Modifiers = []
+            if event.flags.contains(.maskCommand) { modifiers.insert(.command) }
+            if event.flags.contains(.maskShift) { modifiers.insert(.shift) }
+            if event.flags.contains(.maskAlternate) { modifiers.insert(.option) }
+            if event.flags.contains(.maskControl) { modifiers.insert(.control) }
+            // Option pressed while another key is still down is part of typing, not a tap.
+            if tap.change(to: modifiers, at: ProcessInfo.processInfo.systemUptime) {
+                let handler = onOptionTap
+                // Not inside the tap callback: opening Click mode starts a scan.
+                DispatchQueue.main.async { MainActor.assumeIsolated { handler() } }
+            }
+            return false
+        case .scrollWheel, .otherMouseDown:
+            tap.interrupt()
+            return false
         case .tapDisabledByTimeout, .tapDisabledByUserInput:
             // Releases were missed while disabled.
             swallowed = []
@@ -119,6 +139,7 @@ final class HotkeyMonitor: @unchecked Sendable {
             }
             return false
         case .leftMouseDown, .rightMouseDown:
+            tap.interrupt()
             // Our own synthetic click must not end the mode (continuous mode keeps going).
             if event.getIntegerValueField(.eventSourceUserData) == InteractionPerformer.marker { return false }
             let handler = onMouseDown
@@ -134,6 +155,7 @@ final class HotkeyMonitor: @unchecked Sendable {
         case .keyDown:
             // Arrow keys HacKey itself sends must pass straight through.
             if event.getIntegerValueField(.eventSourceUserData) == InteractionPerformer.marker { return false }
+            tap.interrupt()
             guard var press = Self.press(from: event) else {
                 return false
             }

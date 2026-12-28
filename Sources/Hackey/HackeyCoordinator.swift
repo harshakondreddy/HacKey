@@ -22,6 +22,7 @@ final class HackeyCoordinator {
     private lazy var hotkeys = HotkeyMonitor(
         onKey: { [weak self] press in self?.handle(press) ?? false },
         onMouseDown: { [weak self] in self?.cancel() },
+        onOptionTap: { [weak self] in self?.optionTapped() },
         onKeyUp: { [weak self] code in self?.finishRecording(released: code) }
     )
 
@@ -29,6 +30,9 @@ final class HackeyCoordinator {
         // A hung target app must not stall keyboard handling.
         AXUIElementSetMessagingTimeout(AXUIElementCreateSystemWide(), 0.25)
         session.settings = SettingsFile.load(from: settingsURL)
+        if session.settings.typingScrollTakes(session.settings.clickSecondary) {
+            session.settings.clickSecondary = session.settings.clickPrimary
+        }
         applyAppearanceAndKeys()
         hotkeys.start()
         if let app = NSWorkspace.shared.frontmostApplication, permissions.isTrusted(for: nil) {
@@ -43,7 +47,6 @@ final class HackeyCoordinator {
         // Labels drawn for one Space or monitor layout mean nothing on another.
         let workspace = NSWorkspace.shared.notificationCenter
         let stale: [(NotificationCenter, Notification.Name)] = [
-            (workspace, NSWorkspace.activeSpaceDidChangeNotification),
             (workspace, NSWorkspace.willSleepNotification),
             (workspace, NSWorkspace.sessionDidResignActiveNotification),
             (.default, NSApplication.didChangeScreenParametersNotification),
@@ -54,11 +57,15 @@ final class HackeyCoordinator {
             }
         }
 
+        workspace.addObserver(forName: NSWorkspace.activeSpaceDidChangeNotification, object: nil, queue: .main) { [weak self] _ in
+            MainActor.assumeIsolated { self?.follow() }
+        }
+
         NSWorkspace.shared.notificationCenter.addObserver(
             forName: NSWorkspace.didActivateApplicationNotification, object: nil, queue: .main
         ) { [weak self] _ in
             MainActor.assumeIsolated {
-                self?.cancel()
+                self?.follow()
                 guard let self, let app = NSWorkspace.shared.frontmostApplication,
                       app.bundleIdentifier != Bundle.main.bundleIdentifier, self.permissions.isTrusted(for: nil) else { return }
                 let scanner = self.scanner
@@ -73,7 +80,7 @@ final class HackeyCoordinator {
 
     var settings: Settings { session.settings }
 
-    enum ShortcutSlot { case click, scroll }
+    enum ShortcutSlot { case click, scroll, scrollUp, scrollDown }
 
     /// While set, the next key press with a modifier (or a function key) becomes that shortcut. Esc cancels.
     /// The global tap captures it, so no window has to be focused.
@@ -95,10 +102,21 @@ final class HackeyCoordinator {
         let combo = KeyCombo(key: first.latin, keyCode: first.keyCode, modifiers: modifiers,
                              extraKeyCodes: recorded.dropFirst().map(\.keyCode))
         let current = session.settings
-        let others = slot == .click ? [current.scroll] : [current.clickPrimary, current.clickSecondary]
+        let typing = slot == .scrollUp || slot == .scrollDown
+        var others: [KeyCombo]
+        switch slot {
+        case .click: others = [current.scroll]
+        case .scroll: others = [current.clickPrimary, current.clickSecondary]
+        case .scrollUp: others = [current.clickPrimary, current.clickSecondary, current.scroll, current.typingScrollDown]
+        case .scrollDown: others = [current.clickPrimary, current.clickSecondary, current.scroll, current.typingScrollUp]
+        }
+        if !typing, current.typingScrollEnabled, current.typingScrollHold == .custom {
+            others += [current.typingScrollUp, current.typingScrollDown]
+        }
         if let reason = combo.isReserved ? "\(combo.display) belongs to macOS apps."
             : !combo.isSafeGlobalShortcut ? "Hold ⌘, ⌥, ⌃ or ⇧ with it, and use at most \(KeyCombo.maxKeys) other keys."
-            : others.contains(where: { $0.conflicts(with: combo) }) ? "\(combo.display) clashes with the other mode's shortcut."
+            : typing && (!combo.extraKeyCodes.isEmpty || combo.modifiers.subtracting(.shift).isEmpty) ? "Use one key with ⌘, ⌥ or ⌃."
+            : others.contains(where: { $0.conflicts(with: combo) }) ? "\(combo.display) clashes with another HacKey shortcut."
             : nil {
             recorded = []
             recordingHint = reason
@@ -106,12 +124,14 @@ final class HackeyCoordinator {
             return
         }
         var updated = current
-        if slot == .click {
+        switch slot {
+        case .click:
             updated.clickPrimary = combo
             // A shortcut of your own replaces both defaults: the old alternate must not stay live unseen.
             updated.clickSecondary = combo
-        } else {
-            updated.scroll = combo
+        case .scroll: updated.scroll = combo
+        case .scrollUp: updated.typingScrollUp = combo
+        case .scrollDown: updated.typingScrollDown = combo
         }
         recordingSlot = nil
         update(updated)
@@ -120,7 +140,10 @@ final class HackeyCoordinator {
     /// Tells the panel which look to use (nil: the system's).
     var onAppearanceChange: ((NSAppearance?) -> Void)?
 
-    func update(_ settings: Settings) {
+    func update(_ new: Settings) {
+        var settings = new
+        // Scroll-while-typing was asked for explicitly, so the hidden second Click shortcut gives way.
+        if settings.typingScrollTakes(settings.clickSecondary) { settings.clickSecondary = settings.clickPrimary }
         cancel()
         session.settings = settings
         SettingsFile.save(settings, to: settingsURL)
@@ -227,7 +250,7 @@ final class HackeyCoordinator {
         // Right after ⌘⇧K people are usually still holding ⌘⇧ when they start typing, which
         // would read as ⌘⇧S and exit the mode. Ignore those modifiers until they are let go.
         let settings = session.settings
-        let isActivationKey = [settings.clickPrimary, settings.clickSecondary, settings.scroll].contains { $0.matches(original) || $0.isStarted(by: original) }
+        let isActivationKey = ([settings.clickPrimary, settings.clickSecondary] + (settings.scrollModeEnabled ? [settings.scroll] : [])).contains { $0.matches(original) || $0.isStarted(by: original) }
         if isActivationKey {
             lingering = original.modifiers
         } else if session.mode != .idle {
@@ -242,6 +265,14 @@ final class HackeyCoordinator {
         }
         // Copied first: the check runs while `session` is being mutated.
         let ignored = session.settings.ignoredBundleIDs
+        // Scroll keys are not label letters: without this, ⌥⇧J on top of labels right-clicked badge J.
+        if session.mode != .scroll, let step = settings.typingScroll(for: original),
+           !ignored.contains(NSWorkspace.shared.frontmostApplication?.bundleIdentifier ?? "") {
+            performer.scroll(deltaX: step.dx, deltaY: step.dy)
+            // The badges are in the wrong places now.
+            apply(session.relabel())
+            return true
+        }
         let response = session.handle(press, canActivate: canActivate(ignoring: ignored))
         if session.mode != .idle || response.consumed {
             print("[Hackey] key '\(press.key)' code \(press.keyCode) -> consumed \(response.consumed), \(response.effects), mode \(session.mode), query '\(session.query)', visible \(session.visible.count)")
@@ -256,8 +287,51 @@ final class HackeyCoordinator {
         return response.consumed
     }
 
+    private func optionTapped() {
+        guard session.settings.optionTapClick, recordingSlot == nil else { return }
+        if session.mode == .click { return cancel() }
+        lingering = []
+        activate(.click)
+    }
+
     private func cancel() {
         apply(session.deactivate())
+    }
+
+    private func follow() {
+        guard session.mode != .idle else { return }
+        // Not into HacKey itself or an app it is turned off in.
+        guard canActivate(ignoring: session.settings.ignoredBundleIDs) else { return cancel() }
+        apply(session.follow())
+    }
+
+    /// Pages keep loading after the first look: look again a few times and relabel if something changed.
+    private func refreshLater(generation requested: Int, delays: [Double]) {
+        guard let delay = delays.first else { return }
+        DispatchQueue.main.asyncAfter(deadline: .now() + delay) { [weak self] in
+            guard let self, requested == self.generation, self.session.canRefresh else { return }
+            let screens = AXElementScanner.currentScreens()
+            let scanner = self.scanner
+            let maxTargets = self.session.settings.maxTargets
+            scanner.queue.async {
+                guard scanner.isWanted(requested) else { return }
+                scanner.apply(screens)
+                scanner.menuExpected = false
+                let found = scanner.scanClickableTargetsResult(maxCount: maxTargets, intensity: .fast).targets
+                DispatchQueue.main.async {
+                    MainActor.assumeIsolated {
+                        guard requested == self.generation, self.session.canRefresh else { return }
+                        let key = { (t: HintTarget) in "\(t.role)|\(t.title)|\(Int(t.point.x)),\(Int(t.point.y))" }
+                        if !found.isEmpty, found.map(key) != self.targets.map(key) {
+                            print("[Hackey] page changed: \(self.targets.count) -> \(found.count) targets")
+                            self.targets = found
+                            self.apply(self.session.load(found.map { Item(title: $0.title, role: $0.role, label: $0.label) }))
+                        }
+                        self.refreshLater(generation: requested, delays: Array(delays.dropFirst()))
+                    }
+                }
+            }
+        }
     }
 
     private func canActivate(ignoring ignored: Set<String>) -> Bool {
@@ -348,6 +422,13 @@ final class HackeyCoordinator {
                     }
                 }
             }
+            // After an app switch or a page load there may be nothing yet: wait a little before giving up.
+            if mode == .click {
+                for pause in [0.4, 0.8] where targets.isEmpty && scanner.isWanted(requested) {
+                    Thread.sleep(forTimeInterval: pause)
+                    targets = scanner.scanClickableTargetsResult(maxCount: maxTargets, intensity: .fast).targets
+                }
+            }
             // Web apps open their context menu a beat after the click: looking too early labels the
             // page underneath instead. Look again a couple of times until menu items show up.
             if waitForMenu {
@@ -367,6 +448,8 @@ final class HackeyCoordinator {
                     // Nothing to label: say so, rather than ending without a sign.
                     if found.isEmpty { NSSound.beep() }
                     self.apply(self.session.load(found.map { Item(title: $0.title, role: $0.role, label: $0.label) }))
+                    // Not after a right-click: a later look would label the page instead of the menu.
+                    if mode == .click, !waitForMenu { self.refreshLater(generation: requested, delays: [0.8, 1.5, 3]) }
                 }
             }
         }
