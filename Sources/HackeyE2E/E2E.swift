@@ -100,6 +100,14 @@ struct E2E {
 
 func drive(_ fixture: Fixture, hackeyPath: String) {
     var failures: [String] = []
+    // Scroll mode is off by default; switch it on for its checks, then put the settings back.
+    let settings = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
+        .appendingPathComponent("Hackey/settings.json")
+    let original = try? Data(contentsOf: settings)
+    var values = original.flatMap { try? JSONSerialization.jsonObject(with: $0) as? [String: Any] } ?? [:]
+    values["scrollModeEnabled"] = true
+    try? FileManager.default.createDirectory(at: settings.deletingLastPathComponent(), withIntermediateDirectories: true)
+    try? JSONSerialization.data(withJSONObject: values).write(to: settings)
     let hackey = Process()
     hackey.executableURL = URL(fileURLWithPath: hackeyPath)
     do {
@@ -163,6 +171,7 @@ func drive(_ fixture: Fixture, hackeyPath: String) {
     }
 
     hackey.terminate()
+    if let original { try? original.write(to: settings) } else { try? FileManager.default.removeItem(at: settings) }
     print(failures.isEmpty ? "All end-to-end tests passed" : "Failed: \(failures)")
     exit(failures.isEmpty ? 0 : 1)
 }
