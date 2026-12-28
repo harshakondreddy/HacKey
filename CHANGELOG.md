@@ -2,6 +2,13 @@
 
 All notable changes. Versions follow `VERSION`; each has a matching GitHub release.
 
+## 0.4.0
+- **Check for Updates** (panel, or right-click the menu-bar icon): downloads, verifies, installs and relaunches.
+- Shortcuts can use up to 3 ordinary keys together with any modifiers (for example ⌃⌥⇧⌘K, or ⌘⇧K+J). Clashing and system shortcuts (⌘Q, ⌘Tab, ⌘C…) are refused with a reason.
+- Labels appear over full-screen apps, and follow Space and display changes.
+- The panel is opaque with darker captions, so a light wallpaper no longer washes it out.
+- Fixes: double clicks on slow apps, scroll and scan robustness, key repeat, Cyrillic/Greek and AZERTY keyboards, custom Caps Lock mappings left alone, permission revoked while running, web pages with menu-item roles.
+
 ## 0.3.3
 - Continuous mode: clicking a text field (search bar, address bar, text box) now leaves click mode so you can type straight away.
 

@@ -28,7 +28,7 @@ Goal: do everything from the keyboard, without moving a hand to the mouse or the
 
 **Arrow keys while typing** (off by default): hold Option, Command or Control and press I J K L (or H J K L / W A S D) to send arrow keys in any app; ⇧ selects, ⌘ jumps. Skipped in Click/Scroll mode and in apps you turned HacKey off for.
 
-**General**: change both shortcuts (any of ⇧ ⌥ ⌃ ⌘ with a key, or a function key; a bare letter is refused), Open at login, Turn off in the app you were just using, Restore defaults, one-permission status (flags unneeded Screen Recording / Input Monitoring).
+**General**: change both shortcuts (any of ⇧ ⌥ ⌃ ⌘ with up to 3 keys, or a function key; bare letters, system shortcuts and clashes are refused), Check for Updates, Open at login, Turn off in the app you were just using, Restore defaults, one-permission status (flags unneeded Screen Recording / Input Monitoring).
 
 **Safety rules**: ⌘/⌃ combos and ⌘Tab leave the mode and pass through; clicking with the mouse or switching apps ends the mode; the shortcut never activates inside HacKey's own panel; a second copy of the app quits at once.
 

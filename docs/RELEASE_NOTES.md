@@ -1,3 +1,8 @@
+## What's new in 0.4.0
+- **Check for Updates** in the panel: installs the newest release and relaunches HacKey.
+- Shortcuts can use more keys (up to 3 keys plus any modifiers).
+- Fixed: labels missing over full-screen apps, the washed-out panel on light wallpapers, and many smaller bugs.
+
 ## What's new in 0.3.3
 - **Typing after a click:** in continuous mode, clicking a text field (search bar, address bar, text box) now leaves click mode so you can type straight away.
 
@@ -18,6 +23,6 @@
 
 Needs macOS 13 or later. Shortcuts: Click mode ⇧⌘K, Scroll mode ⇧⌘J. Change everything from the menu-bar panel.
 
-Because the build is ad-hoc signed, macOS forgets the Accessibility permission each time you install a newer version: remove HacKey from the Accessibility list with “−” and add it again.
+**Updating:** use **Check for Updates** in HacKey's panel. Coming from 0.3.x, install this version by hand once and allow Accessibility again.
 
 Verify the download: `shasum -a 256 -c SHA256SUMS`.
