@@ -9,13 +9,20 @@ cd "$(dirname "$0")/.."
 version="${HACKEY_VERSION:-$(tr -d '[:space:]' < VERSION)}"
 build="${HACKEY_BUILD:-$(git rev-list --count HEAD 2>/dev/null || echo 1)}"
 config="${HACKEY_CONFIG:-release}"
-# HACKEY_ARCH builds for another chip, e.g. arm64 on an Intel runner.
-arch="${HACKEY_ARCH:+--arch $HACKEY_ARCH}"
-swift build -c "$config" $arch
+# HACKEY_ARCHS="arm64 x86_64" builds one app for both chips. The icon step below runs the app,
+# so the list must include the chip doing the build.
+binaries=()
+slices="$(mktemp -d)"
+for arch in ${HACKEY_ARCHS:-$(uname -m)}; do
+  swift build -c "$config" --arch "$arch"
+  # Both builds can land in the same folder, so keep a copy of each.
+  cp "$(swift build -c "$config" --arch "$arch" --show-bin-path)/Hackey" "$slices/$arch"
+  binaries+=("$slices/$arch")
+done
 app="${HACKEY_APP:-$PWD/build/HacKey.app}"
 rm -rf "$app"
 mkdir -p "$app/Contents/MacOS"
-cp "$(swift build -c "$config" $arch --show-bin-path)/Hackey" "$app/Contents/MacOS/Hackey"
+lipo -create "${binaries[@]}" -output "$app/Contents/MacOS/Hackey"
 mkdir -p "$app/Contents/Resources"
 iconset="$(mktemp -d)/AppIcon.iconset"
 "$app/Contents/MacOS/Hackey" --write-iconset "$iconset"

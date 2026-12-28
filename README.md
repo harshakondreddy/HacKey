@@ -192,7 +192,7 @@ Needs macOS 13+, Xcode command line tools (Swift 6).
 ```bash
 swift build            # debug build
 swift run              # run it (keep the terminal open for diagnostics)
-swift test             # unit tests (also run on Linux in CI)
+swift test             # unit tests
 scripts/build-app.sh   # build/HacKey.app, a menu-bar app
 scripts/package.sh     # dist/HacKey-<version>.dmg + .zip + SHA256SUMS
 ```
@@ -208,7 +208,7 @@ Quit a running HacKey (menu-bar icon → right-click → Quit) before relaunchin
 | `scripts/e2e.sh` | The real app against a fixture window | macOS desktop, Accessibility for the built binaries |
 | `scripts/e2e-app.sh` | The same, packaged as an app | Accessibility for `.build/HackeyE2E.app` |
 
-CI (`.github/workflows/ci.yml`) runs them when started from the Actions tab. See [docs/TEST_PLAN.md](docs/TEST_PLAN.md) (manual cases per app) and [docs/BUGS.md](docs/BUGS.md) (every bug found and its fix).
+See [docs/TEST_PLAN.md](docs/TEST_PLAN.md) (manual cases per app) and [docs/BUGS.md](docs/BUGS.md) (every bug found and its fix).
 
 ## Releasing
 The pipeline in `.github/workflows/release.yml` builds, tests, packages and publishes a release:

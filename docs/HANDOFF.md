@@ -18,11 +18,11 @@ scripts/build-app.sh   # build/HacKey.app
 Never commit certificates, passwords or a personal settings file.
 
 ## Releasing
-1. Run CI by hand (Actions > CI). It never starts on push.
-2. Merge to `main`, set `VERSION`, `CHANGELOG.md` and `docs/RELEASE_NOTES.md`.
+1. Run `swift test`. There is no CI workflow (owner's choice); the release runs the unit tests.
+2. Commit straight to `main`, set `VERSION`, `CHANGELOG.md` and `docs/RELEASE_NOTES.md`.
 3. `git tag vX.Y.Z && git push origin vX.Y.Z`. The Release workflow publishes it.
 
-Without the signing secrets the release is ad-hoc signed, and users lose the Accessibility grant when they update. Both workflows use `macos-26-intel`, because the arm64 runner has had capacity shortages; the release is built for arm64 (`HACKEY_ARCH`).
+Without the signing secrets the release is ad-hoc signed, and users lose the Accessibility grant when they update. The release uses `macos-26-intel`, because the arm64 runner has had capacity shortages; the release is built for both chips (`HACKEY_ARCHS`).
 
 ## Decisions and why
 | Decision | Reason |
@@ -38,7 +38,7 @@ Without the signing secrets the release is ad-hoc signed, and users lose the Acc
 ## Testing
 - Unit tests run on Linux too: `docker run --rm -v "$PWD":/src -w /src swift:6.3 swift test --scratch-path /tmp/build`
 - `Tests/stress/run.sh` needs Accessibility and Screen Recording. It prints screenshots into the log as base64 between `SHOT-BEGIN` and `SHOT-END`, and creates a virtual second display.
-- The CI Mac cannot test full-screen Chrome or a context menu longer than its window. Check both on a real Mac.
+- An automated Mac cannot test full-screen Chrome or a context menu longer than its window. Check both on a real Mac.
 - After granting permissions by script, restart `tccd` or the grant is not picked up.
 
 ## Open items
