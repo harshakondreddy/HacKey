@@ -14,7 +14,7 @@ defaults delete -g AppleInterfaceStyle 2>/dev/null
 sleep 4
 "$work/probe" "$bin/Hackey" "$work"
 kill $vd 2>/dev/null
-echo "--- hackey log (tail)"; grep -E "scan took|click |error|crash" "$work/hackey.log" | tail -40
+echo "--- hackey log (tail)"; grep -E "ready|waiting|scan took|click |error|crash" "$work/hackey.log" | tail -40
 for f in "$work"/*.png; do
   [ -e "$f" ] || continue
   name="$(basename "$f" .png)"

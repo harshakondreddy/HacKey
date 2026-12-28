@@ -10,3 +10,6 @@ for path in "$@"; do
     done
   done
 done
+# tccd caches its answers; restart it so the new rows are read.
+sudo killall tccd 2>/dev/null || true
+sleep 3
