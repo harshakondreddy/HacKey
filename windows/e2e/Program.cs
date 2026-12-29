@@ -576,7 +576,14 @@ namespace HacKey.E2E
                 Shot("panel");
                 Expect(Sys.ForegroundTitle == "HacKey", "in front: " + Sys.ForegroundTitle);
             });
-            Check("shortcuts do nothing inside HacKey's own panel", () => NoScan(() => Sys.Press(Ctrl, Shift, 'K')), false);
+            Check("shortcuts do nothing inside HacKey's own panel", () =>
+            {
+                Func<string> state = () => { var w = Sys.FindWindow(null, "HacKey"); return w + " visible " + Sys.IsWindowVisible(w) + " front " + Sys.GetForegroundWindow(); };
+                Say("    before: " + state());
+                NoScan(() => Sys.Press(Ctrl, Shift, 'K'));
+                Say("    after: " + state());
+                foreach (var line in ReadLog().Split('\n').Where(l => l.Contains("panel "))) Say("    | " + line.Trim());
+            }, false);
             Check("a switch in the panel is saved", () =>
             {
                 Use("Search by name");

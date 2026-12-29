@@ -100,6 +100,15 @@ namespace HacKey
             Log.Line("panel window " + Handle);
         }
 
+        protected override void WndProc(ref Message m)
+        {
+            // WM_SHOWWINDOW, and WM_WINDOWPOSCHANGING with its hide flag
+            if (m.Msg == 0x18) Log.Line("panel WM_SHOWWINDOW " + m.WParam + " " + m.LParam + " " + Environment.StackTrace.Replace("\r\n", " / "));
+            if (m.Msg == 0x46 && (System.Runtime.InteropServices.Marshal.ReadInt32(m.LParam, IntPtr.Size == 8 ? 32 : 24) & 0x80) != 0)
+                Log.Line("panel hiding " + Environment.StackTrace.Replace("\r\n", " / "));
+            base.WndProc(ref m);
+        }
+
         protected override void OnDeactivate(EventArgs e)
         {
             base.OnDeactivate(e);
