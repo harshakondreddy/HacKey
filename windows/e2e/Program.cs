@@ -68,15 +68,7 @@ namespace HacKey.E2E
         private static void ClearTheDesktop()
         {
             if (Environment.GetEnvironmentVariable("GITHUB_ACTIONS") != "true") return;
-            // The ARM image starts a WSL terminal that keeps jumping in front mid-test. Only then: on the x64
-            // image the runner itself lives in Windows Terminal.
-            if (Process.GetProcessesByName("wsl").Length > 0)
-            foreach (var name in new[] { "WindowsTerminal", "wsl" })
-                foreach (var stray in Process.GetProcessesByName(name))
-                {
-                    try { stray.Kill(); Say("closed the runner's " + name); }
-                    catch (Exception error) { Say("could not close " + name + ": " + error.Message); }
-                }
+            CloseStrays();
             for (int attempt = 0; attempt < 6; attempt++)
             {
                 var window = Sys.GetForegroundWindow();
@@ -102,11 +94,28 @@ namespace HacKey.E2E
             if (terminal != IntPtr.Zero) Sys.ShowWindow(terminal, 6);
         }
 
+        /// <summary>
+        /// The ARM image keeps opening a WSL install prompt that takes the keyboard, on a timer. Only there:
+        /// on the x64 image the runner itself lives in Windows Terminal.
+        /// </summary>
+        private static void CloseStrays()
+        {
+            if (Environment.GetEnvironmentVariable("GITHUB_ACTIONS") != "true" || Process.GetProcessesByName("wsl").Length == 0) return;
+            foreach (var name in new[] { "wsl", "WindowsTerminal" })
+                foreach (var stray in Process.GetProcessesByName(name))
+                {
+                    try { stray.Kill(); stray.WaitForExit(5000); Say("    (closed the runner's " + name + ")"); }
+                    catch (Exception error) { Say("    (could not close " + name + ": " + error.Message + ")"); }
+                }
+            Thread.Sleep(1000);
+        }
+
         // ---- running HacKey ----
 
         private static void Start(Action<Settings> edit = null)
         {
             Stop();
+            CloseStrays();
             var settings = new Settings { WelcomeShown = true };
             if (edit != null) edit(settings);
             SettingsFile.Save(settings, _settings);
@@ -239,8 +248,8 @@ namespace HacKey.E2E
             {
                 _failed++;
                 Say("FAIL " + name + ": " + error.Message);
-                var lines = ReadLog().Split('\n');
-                foreach (var line in lines.Skip(Math.Max(0, lines.Length - 25))) Say("    | " + line.TrimEnd());
+                var lines = ReadLog().Split('\n').Where(l => !l.Contains("target\t")).ToArray();
+                foreach (var line in lines.Skip(Math.Max(0, lines.Length - 40))) Say("    | " + line.TrimEnd());
                 Sys.Screenshot(Path.Combine(_out, "fail-" + _failed + ".png"));
                 Sys.ReleaseModifiers();
                 Sys.Press(Esc);
@@ -755,6 +764,12 @@ namespace HacKey.E2E
                 Sys.Press(Win, 'D');
                 Thread.Sleep(2000);
                 MinimiseTerminal();
+                // A dialog left over from the runner's own start-up can sit on the desktop.
+                if (Environment.GetEnvironmentVariable("GITHUB_ACTIONS") == "true")
+                {
+                    var dialog = Sys.FindWindow("#32770", null);
+                    if (dialog != IntPtr.Zero && Sys.IsWindowVisible(dialog)) Sys.PostMessage(dialog, 0x10, IntPtr.Zero, IntPtr.Zero);
+                }
                 Thread.Sleep(1000);
                 var seen = Show();
                 Shot("desktop");
