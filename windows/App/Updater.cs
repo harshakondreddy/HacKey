@@ -74,11 +74,17 @@ namespace HacKey
             Application.Exit();
         }
 
-        public static void CleanUp()
+        public static async void CleanUp()
         {
-            try { File.Delete(Application.ExecutablePath + ".old"); }
-            catch (IOException) { }
-            catch (UnauthorizedAccessException) { }
+            var old = Application.ExecutablePath + ".old";
+            // Right after an update the old copy may still be on its way out.
+            for (int attempt = 0; attempt < 10 && File.Exists(old); attempt++)
+            {
+                try { File.Delete(old); }
+                catch (IOException) { }
+                catch (UnauthorizedAccessException) { }
+                await Task.Delay(500);
+            }
         }
     }
 }

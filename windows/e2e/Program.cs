@@ -68,6 +68,7 @@ namespace HacKey.E2E
         private static void ClearTheDesktop()
         {
             if (Environment.GetEnvironmentVariable("GITHUB_ACTIONS") != "true") return;
+            MinimiseTerminal();
             for (int attempt = 0; attempt < 6; attempt++)
             {
                 var window = Sys.GetForegroundWindow();
@@ -83,6 +84,14 @@ namespace HacKey.E2E
                 }
                 Thread.Sleep(3000);
             }
+        }
+
+        /// <summary>The job's own console can jump in front on the ARM image.</summary>
+        private static void MinimiseTerminal()
+        {
+            if (Environment.GetEnvironmentVariable("GITHUB_ACTIONS") != "true") return;
+            var terminal = Sys.FindWindow("CASCADIA_HOSTING_WINDOW_CLASS", null);
+            if (terminal != IntPtr.Zero) Sys.ShowWindow(terminal, 6);
         }
 
         // ---- running HacKey ----
@@ -183,13 +192,15 @@ namespace HacKey.E2E
         private static void Fresh()
         {
             Sys.ReleaseModifiers();
+            MinimiseTerminal();
             Sys.Press(Esc);
             var handle = _fixture.On(() => _fixture.Handle);
             for (int attempt = 0; attempt < 3; attempt++)
             {
                 // Hosted runners have windows of their own that pop up: get them out of the way. CI only.
                 var other = Sys.GetForegroundWindow();
-                if (other != handle && Environment.GetEnvironmentVariable("GITHUB_ACTIONS") == "true" && Sys.ForegroundTitle.Length > 0)
+                if (other != handle && Environment.GetEnvironmentVariable("GITHUB_ACTIONS") == "true" && Sys.IsWindowVisible(other)
+                    && Sys.ForegroundTitle.Length > 0 && !Sys.ForegroundTitle.StartsWith("HacKey"))
                 {
                     Say("  (minimising '" + Sys.ForegroundTitle + "')");
                     Sys.ShowWindow(other, 6);
@@ -728,6 +739,8 @@ namespace HacKey.E2E
             {
                 Sys.Press(Win, 'D');
                 Thread.Sleep(2000);
+                MinimiseTerminal();
+                Thread.Sleep(1000);
                 var seen = Show();
                 Shot("desktop");
                 Expect(seen.Any(s => s.Role == Item.Openable), "no desktop icon labelled: " + string.Join(", ", seen.Select(s => s.Role + " " + s.Title)));

@@ -209,8 +209,9 @@ namespace HacKey
         private bool CanActivate()
         {
             var window = Native.GetForegroundWindow();
-            // Our own panel would scan itself and swallow what is typed into it.
-            if (window != IntPtr.Zero && Native.ProcessOf(window) == _own) return false;
+            // Our own panel would scan itself and swallow what is typed into it. A hidden window of ours
+            // can be left in front after it closes: that is not being "inside HacKey".
+            if (window != IntPtr.Zero && Native.ProcessOf(window) == _own && Native.IsWindowVisible(window)) return false;
             return !Ignored(Native.ProgramOf(window));
         }
 

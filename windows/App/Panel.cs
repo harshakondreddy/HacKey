@@ -75,6 +75,8 @@ namespace HacKey
             var cursor = Cursor.Position;
             var area = Screen.FromPoint(cursor).WorkingArea;
             _scale = Native.ScaleAt(cursor.X, cursor.Y);
+            // "Show desktop" and friends can leave it minimised, where new bounds are ignored.
+            WindowState = FormWindowState.Normal;
             Rebuild();
             int height = Math.Min(_y + S(2), area.Height - S(16));
             Bounds = new Rectangle(area.Right - S(376) - S(8), area.Bottom - height - S(8), S(376), height);
