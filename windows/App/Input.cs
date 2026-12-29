@@ -1,7 +1,9 @@
 using System;
+using System.Collections.Concurrent;
 using System.Collections.Generic;
 using System.Linq;
 using System.Runtime.InteropServices;
+using System.Threading;
 using System.Threading;
 using HacKey.Core;
 
@@ -34,6 +36,26 @@ namespace HacKey
             if (Native.SendInput((uint)array.Length, array, Marshal.SizeOf(typeof(Native.INPUT))) != array.Length)
                 Log.Line("SendInput was blocked, error " + Marshal.GetLastWin32Error());
         }
+
+        private static readonly BlockingCollection<Action> Waiting = new BlockingCollection<Action>();
+
+        static Input()
+        {
+            new Thread(() =>
+            {
+                foreach (var action in Waiting.GetConsumingEnumerable())
+                {
+                    try { action(); }
+                    catch (Exception error) { Log.Line("input: " + error); }
+                }
+            }) { IsBackground = true, Name = "input", Priority = ThreadPriority.Highest }.Start();
+        }
+
+        /// <summary>
+        /// Injects after the keyboard hook has returned, in order. SendInput from inside the hook cannot call that
+        /// same hook, so Windows waits for it to time out and then lets the original key through.
+        /// </summary>
+        public static void Queue(Action action) { Waiting.Add(action); }
 
         /// <summary>An unused key: releasing Alt or Win afterwards then opens no menu.</summary>
         public static void Mask() { Send(new[] { Key(Vk.Mask, true), Key(Vk.Mask, false) }); }
@@ -112,20 +134,22 @@ namespace HacKey
             var command = kind == ClickKind.Command;
             // A Ctrl-click presses Ctrl itself even if it looks held: the user may let go before the click arrives.
             var holding = held().Where(vk => !command || Vk.ModifierOf(vk) != Mods.Ctrl).ToList();
-            Send(Lift(command ? Mods.Ctrl : Mods.None, holding, out lifted, out added));
+            var prefix = Lift(command ? Mods.Ctrl : Mods.None, holding, out lifted, out added);
             MoveMouse(x, y);
+            // Web apps ignore a right-click that arrives in the same instant as the pointer.
+            Thread.Sleep(kind == ClickKind.Right ? 60 : 15);
+            // One SendInput call: nothing the user does can land between the modifiers and the button.
+            prefix.Add(Mouse(kind == ClickKind.Right ? RightDown : LeftDown));
             if (kind == ClickKind.Right)
             {
-                // Web apps ignore a right-click that arrives in the same instant as the pointer.
-                Thread.Sleep(60);
-                Send(new[] { Mouse(RightDown) });
+                Send(prefix);
                 Thread.Sleep(40);
                 Send(new[] { Mouse(RightUp) });
             }
             else
             {
-                Thread.Sleep(15);
-                Send(new[] { Mouse(LeftDown), Mouse(LeftUp) });
+                prefix.Add(Mouse(LeftUp));
+                Send(prefix);
                 if (kind == ClickKind.Double)
                 {
                     Thread.Sleep(40);

@@ -132,10 +132,19 @@ namespace HacKey
             var before = _session.Mode;
             var outcome = _router.Key(vk, scan, down, _clock.Elapsed.TotalSeconds);
             _heldModifiers = _router.HeldModifierKeys.ToArray();
-            if (outcome.InjectAlt != null) Input.Modifier(Vk.LAlt, outcome.InjectAlt.Value);
-            if (outcome.Mask) Input.Mask();
-            if (outcome.ReleaseModifier != null) Input.Modifier(outcome.ReleaseModifier.Value, false);
-            if (outcome.Send != null) Input.PressKey(outcome.Send, _heldModifiers);
+            var held = _heldModifiers;
+            var alt = outcome.InjectAlt;
+            var release = outcome.ReleaseModifier;
+            var send = outcome.Send;
+            var mask = outcome.Mask;
+            if (alt != null || release != null || send != null || mask)
+                Input.Queue(() =>
+                {
+                    if (alt != null) Input.Modifier(Vk.LAlt, alt.Value);
+                    if (mask) Input.Mask();
+                    if (release != null) Input.Modifier(release.Value, false);
+                    if (send != null) Input.PressKey(send, held);
+                });
             if (down && (before != Mode.Idle || outcome.Swallow))
                 Log.Line("key " + vk + " swallowed " + outcome.Swallow + ", mode " + _session.Mode + ", query '" + _session.Query + "', visible " + _session.Visible.Count);
             Apply(outcome.Effects);
@@ -282,10 +291,12 @@ namespace HacKey
                         if (effect.Index < 0 || effect.Index >= _targets.Count) break;
                         // The wheel goes to whatever is under the pointer.
                         var area = _targets[effect.Index].Spot.Frame;
-                        Input.MoveMouse((int)area.MidX, (int)area.MidY);
+                        Input.Queue(() => Input.MoveMouse((int)area.MidX, (int)area.MidY));
                         break;
                     case EffectKind.Scroll:
-                        Input.Scroll(effect.Dx, effect.Dy, _heldModifiers);
+                        int dx = effect.Dx, dy = effect.Dy;
+                        var down = _heldModifiers;
+                        Input.Queue(() => Input.Scroll(dx, dy, down));
                         break;
                     case EffectKind.AutoClick:
                         int version = effect.Index;

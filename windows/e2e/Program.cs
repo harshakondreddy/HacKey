@@ -67,16 +67,17 @@ namespace HacKey.E2E
         private static void ClearTheDesktop()
         {
             if (Environment.GetEnvironmentVariable("GITHUB_ACTIONS") != "true") return;
-            for (int attempt = 0; attempt < 3; attempt++)
+            for (int attempt = 0; attempt < 6; attempt++)
             {
                 var window = Sys.GetForegroundWindow();
+                if (Sys.ForegroundTitle == "Start" || Sys.ForegroundTitle == "Search") { Sys.Press(Esc); Thread.Sleep(2000); continue; }
                 if (window == IntPtr.Zero || Sys.ForegroundTitle != "Microsoft account") return;
                 int id;
                 Sys.GetWindowThreadProcessId(window, out id);
                 using (var process = Process.GetProcessById(id))
                 {
                     Say("closing the runner's '" + Sys.ForegroundTitle + "' window (" + process.ProcessName + ")");
-                    if (attempt == 0) Sys.PostMessage(window, 0x10, IntPtr.Zero, IntPtr.Zero);
+                    if (attempt < 1) Sys.PostMessage(window, 0x10, IntPtr.Zero, IntPtr.Zero);
                     else process.Kill();
                 }
                 Thread.Sleep(3000);
@@ -253,6 +254,9 @@ namespace HacKey.E2E
                     try
                     {
                         Thread.Sleep(2000);
+                        // The new program may have taken the keyboard: give it back to the fixture.
+                        var bounds = _fixture.On(() => _fixture.Bounds);
+                        Sys.Click(bounds.X + 300, bounds.Y + 10);
                         var seen = Show();
                         Shot("covered");
                         LabelOf(seen, "Alpha Button");
@@ -488,12 +492,18 @@ namespace HacKey.E2E
 
         // ---- the panel, through UI Automation as a screen reader would ----
 
+        /// <summary>The control with this name. A row's caption can share it, so one that can be used wins.</summary>
         private static AutomationElement PanelElement(string name)
         {
-            var window = Sys.FindWindow(null, "HacKey");
-            Expect(window != IntPtr.Zero && Sys.IsWindowVisible(window), "the panel is not open");
-            var found = AutomationElement.FromHandle(window).FindFirst(TreeScope.Descendants, new PropertyCondition(AutomationElement.NameProperty, name));
-            Expect(found != null, "no '" + name + "' in the panel");
+            AutomationElement found = null;
+            WaitFor(() =>
+            {
+                var window = Sys.FindWindow(null, "HacKey");
+                if (window == IntPtr.Zero || !Sys.IsWindowVisible(window)) return false;
+                var all = AutomationElement.FromHandle(window).FindAll(TreeScope.Descendants, new PropertyCondition(AutomationElement.NameProperty, name));
+                found = all.Cast<AutomationElement>().FirstOrDefault(e => e.Current.ControlType != ControlType.Text);
+                return found != null;
+            }, 8000, "no '" + name + "' control in the panel");
             return found;
         }
 
@@ -503,11 +513,7 @@ namespace HacKey.E2E
             object pattern;
             if (element.TryGetCurrentPattern(TogglePattern.Pattern, out pattern)) ((TogglePattern)pattern).Toggle();
             else if (element.TryGetCurrentPattern(InvokePattern.Pattern, out pattern)) ((InvokePattern)pattern).Invoke();
-            else
-            {
-                var r = element.Current.BoundingRectangle;
-                Sys.Click((int)(r.X + r.Width / 2), (int)(r.Y + r.Height / 2));
-            }
+            else throw new Exception("'" + name + "' cannot be pressed");
             Thread.Sleep(600);
         }
 
