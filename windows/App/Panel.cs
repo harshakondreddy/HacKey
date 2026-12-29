@@ -94,6 +94,12 @@ namespace HacKey
             Hide();
         }
 
+        protected override void OnHandleCreated(EventArgs e)
+        {
+            base.OnHandleCreated(e);
+            Log.Line("panel window " + Handle);
+        }
+
         protected override void OnDeactivate(EventArgs e)
         {
             base.OnDeactivate(e);

@@ -538,6 +538,7 @@ namespace HacKey.E2E
                 else _seenInPanel += " [window " + window + " not visible]";
                 if (found == null) Thread.Sleep(300);
             }
+            if (found == null) Say("    windows: " + Sys.WindowsOf(_hackey.Id) + " in front " + Sys.GetForegroundWindow());
             if (found == null) throw new Exception("no '" + name + "' control in the panel; in front '" + Sys.ForegroundTitle + "'; last seen " + (_seenInPanel.Length > 1500 ? _seenInPanel.Substring(0, 1500) : _seenInPanel));
             return found;
         }
