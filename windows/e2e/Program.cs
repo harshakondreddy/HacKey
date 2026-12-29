@@ -106,6 +106,8 @@ namespace HacKey.E2E
         /// The ARM image keeps opening a WSL install prompt that takes the keyboard, on a timer. Only there:
         /// on the x64 image the runner itself lives in Windows Terminal.
         /// </summary>
+        private static int _straysClosed;
+
         private static void CloseStrays()
         {
             // RUNNER_ARCH, not RuntimeInformation: .NET Framework 4.8 can report x64 on an ARM machine.
@@ -113,7 +115,7 @@ namespace HacKey.E2E
             foreach (var name in new[] { "wsl", "WindowsTerminal" })
                 foreach (var stray in Process.GetProcessesByName(name))
                 {
-                    try { stray.Kill(); stray.WaitForExit(5000); Say("    (closed the runner's " + name + ")"); }
+                    try { stray.Kill(); stray.WaitForExit(5000); Interlocked.Increment(ref _straysClosed); Say("    (closed the runner's " + name + ")"); }
                     catch (Exception error) { Say("    (could not close " + name + ": " + error.Message + ")"); }
                 }
         }
@@ -245,15 +247,27 @@ namespace HacKey.E2E
 
         private static void Check(string name, Action body, bool fresh = true)
         {
+            int strays = _straysClosed;
+            // Only when the runner's own window demonstrably got in the way, and only once.
+            for (int attempt = 0; ; attempt++)
             try
             {
                 if (fresh) Fresh();
                 body();
                 _passed++;
-                Say("PASS " + name);
+                Say((attempt == 0 ? "PASS " : "PASS (second try) ") + name);
+                return;
             }
             catch (Exception error)
             {
+                Thread.Sleep(1500);
+                if (attempt == 0 && strays != _straysClosed)
+                {
+                    Say("RETRY " + name + ": the runner's window interrupted (" + error.Message + ")");
+                    Sys.ReleaseModifiers();
+                    Sys.Press(Esc);
+                    continue;
+                }
                 _failed++;
                 Say("FAIL " + name + ": " + error.Message + " (in front: " + Sys.ForegroundTitle + ")");
                 var lines = ReadLog().Split('\n').Where(l => !l.Contains("target\t")).ToArray();
@@ -261,6 +275,7 @@ namespace HacKey.E2E
                 Sys.Screenshot(Path.Combine(_out, "fail-" + _failed + ".png"));
                 Sys.ReleaseModifiers();
                 Sys.Press(Esc);
+                return;
             }
         }
 

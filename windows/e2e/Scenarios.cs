@@ -187,6 +187,7 @@ namespace HacKey.E2E
                     Sys.Press(Esc);
                     Thread.Sleep(500);
                 };
+                Start();
                 record(new[] { Ctrl, Alt, Shift, 'K' }, true);
                 Expect(Saved().ClickPrimary.Display == "Ctrl+Alt+Shift+K", Saved().ClickPrimary.Display);
                 record(new[] { Ctrl, Alt, 'K', 'J', 'L' }, true);
