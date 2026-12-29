@@ -30,6 +30,7 @@ namespace HacKey.E2E
         [STAThread]
         private static int Main(string[] args)
         {
+            if (args[0] == "--cover") return Cover(args.Skip(1).Select(int.Parse).ToArray());
             _exe = Path.GetFullPath(args[0]);
             _out = Path.GetFullPath(args.Length > 1 ? args[1] : "e2e-out");
             var only = args.Length > 2 ? args[2] : "all";
@@ -51,6 +52,13 @@ namespace HacKey.E2E
             Say(_passed + " passed, " + _failed + " failed");
             File.WriteAllText(Path.Combine(_out, "results.txt"), Report.ToString());
             return _failed == 0 ? 0 : 1;
+        }
+
+        /// <summary>Another program's window lying over part of the fixture.</summary>
+        private static int Cover(int[] r)
+        {
+            System.Windows.Forms.Application.Run(new CoverForm(new Rectangle(r[0], r[1], r[2], r[3])));
+            return 0;
         }
 
         private static void Say(string line) { Console.WriteLine(line); Report.AppendLine(line); }
@@ -226,16 +234,33 @@ namespace HacKey.E2E
         private static void FixtureTests()
         {
             Start();
-            Check("Ctrl+Shift+K labels the window in front, its menu bar and the taskbar; nothing hidden", () =>
+            Check("Ctrl+Shift+K labels the window in front, its menu bar and the taskbar", () =>
             {
                 var seen = Show();
                 foreach (var title in new[] { "Alpha Button", "Bravo Button", "Delta Menu", "Charlie Check", "Notes field", "File" }) LabelOf(seen, title);
-                Expect(seen.All(s => s.Title != "Hidden Button"), "a covered button got a label");
                 Expect(seen.Any(s => s.Role == "TaskbarItem"), "no taskbar labels");
                 Expect(seen.Select(s => s.Label).Distinct().Count() == seen.Count, "labels repeat");
                 Expect(seen.Select(s => s.Label.Length).Distinct().Count() == 1, "labels differ in length");
                 Shot("labels");
                 Sys.Press(Esc);
+            });
+            Check("nothing hidden behind another program's window is labelled", () =>
+            {
+                var r = ScreenRect(_fixture.Hidden);
+                using (var cover = Process.Start(System.Reflection.Assembly.GetExecutingAssembly().Location,
+                    "--cover " + (r.X - 6) + " " + (r.Y - 6) + " " + (r.Width + 12) + " " + (r.Height + 12)))
+                {
+                    try
+                    {
+                        Thread.Sleep(2000);
+                        var seen = Show();
+                        Shot("covered");
+                        LabelOf(seen, "Alpha Button");
+                        Expect(seen.All(s => s.Title != "Hidden Button"), "a covered button got a label");
+                        Sys.Press(Esc);
+                    }
+                    finally { cover.Kill(); }
+                }
             });
             Check("typing a name and Enter clicks it", () => { Show(); Sys.Type("bravo"); Shot("search"); Sys.Press(Enter); Got("click:Bravo Button"); });
             Check("Shift+Enter right-clicks", () => { Show(); Choose("bravo", Shift); Got("right:Bravo Button"); });
@@ -397,7 +422,7 @@ namespace HacKey.E2E
             Check("Alt+' scrolls down and Alt+; scrolls up under the pointer", () =>
             {
                 _fixture.Do(() => { _fixture.Long.Select(0, 0); _fixture.Long.ScrollToCaret(); });
-                var before = _fixture.Long.TextLength;
+                var before = _fixture.On(() => _fixture.Long.TextLength);
                 ClickOn(_fixture.Notes);
                 Point(_fixture.Long);
                 Sys.Press(Alt, Quote);
@@ -407,7 +432,8 @@ namespace HacKey.E2E
                 Sys.Press(Alt, Semicolon);
                 WaitFor(() => _fixture.TopLine < down, 3000, "did not scroll up");
                 Expect(!Sys.InMenuMode, "the menu bar lit up");
-                Expect(Notes == "" && _fixture.On(() => _fixture.Long.TextLength) == before, "a scroll key was typed");
+                var after = _fixture.On(() => _fixture.Long.TextLength);
+                Expect(Notes == "" && after == before, "typed '" + Notes + "', length " + before + " -> " + after);
             });
 
             Start(s => { s.TypingScrollEnabled = true; s.TypingScrollHold = ScrollHold.CtrlAlt; });
@@ -502,7 +528,12 @@ namespace HacKey.E2E
         private static void PanelTests()
         {
             Start(s => s.Appearance = AppearanceMode.Light);
-            Check("a second start opens the first copy's panel", () => { OpenPanel(); Shot("panel"); });
+            Check("a second start opens the first copy's panel, in front", () =>
+            {
+                OpenPanel();
+                Shot("panel");
+                Expect(Sys.ForegroundTitle == "HacKey", "in front: " + Sys.ForegroundTitle);
+            });
             Check("shortcuts do nothing inside HacKey's own panel", () => NoScan(() => Sys.Press(Ctrl, Shift, 'K')), false);
             Check("a switch in the panel is saved", () =>
             {
@@ -580,6 +611,7 @@ namespace HacKey.E2E
                 Use("Check for Updates");
                 Thread.Sleep(3000);
                 Shot("update-refused");
+                Expect(Sys.FindWindow(null, "Could not update HacKey") != IntPtr.Zero, "no message said why");
                 Expect(version() == before, "it installed anyway");
                 Sys.Press(Enter);
             });
@@ -597,6 +629,7 @@ namespace HacKey.E2E
                 Thread.Sleep(2000);
                 WaitFor(() => !File.Exists(exe + ".old"), 5000, "the old exe was left behind");
                 _hackey = running()[0];
+                Fresh();
                 var seen = Show();
                 LabelOf(seen, "Alpha Button");
                 Sys.Press(Esc);

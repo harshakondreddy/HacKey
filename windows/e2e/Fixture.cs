@@ -8,6 +8,22 @@ using System.Windows.Forms;
 
 namespace HacKey.E2E
 {
+    /// <summary>A plain window that stays on top without taking the keyboard.</summary>
+    internal sealed class CoverForm : Form
+    {
+        public CoverForm(Rectangle bounds)
+        {
+            FormBorderStyle = FormBorderStyle.None;
+            ShowInTaskbar = false;
+            StartPosition = FormStartPosition.Manual;
+            Bounds = bounds;
+            BackColor = Color.DimGray;
+            TopMost = true;
+        }
+
+        protected override bool ShowWithoutActivation { get { return true; } }
+    }
+
     /// <summary>The window HacKey is pointed at. It records everything that actually reaches it.</summary>
     internal sealed class Fixture : Form
     {
@@ -48,11 +64,6 @@ namespace HacKey.E2E
             Controls.Add(check);
             Controls.Add(Notes);
             Controls.Add(Long);
-            // A panel in front of one button: nothing hidden may get a label.
-            var cover = new System.Windows.Forms.Panel { Bounds = new Rectangle(530, 10, 180, 60), BackColor = Color.DimGray };
-            Controls.Add(cover);
-            cover.BringToFront();
-
             // Classic Win32 menus, as most desktop programs use.
             var file = new MenuItem("&File");
             file.MenuItems.Add(new MenuItem("Open Thing", (s, e) => Record("menu:open")));

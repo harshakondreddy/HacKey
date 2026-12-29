@@ -172,6 +172,7 @@ namespace HacKey
             var screens = Screen.AllScreens.Select(s => new Rect(s.Bounds.X, s.Bounds.Y, s.Bounds.Width, s.Bounds.Height)).ToList();
             var kept = new List<Target>();
             int texts = 0;
+            var watch = Stopwatch.StartNew();
             foreach (var f in Query(window, _clickable))
             {
                 var t = f.Target;
@@ -197,6 +198,7 @@ namespace HacKey
                 t.Spot = new Spot(title, role, frame);
                 kept.Add(t);
             }
+            Log.Line("window " + Native.ClassOf(window) + ": " + kept.Count + " in " + watch.ElapsedMilliseconds + "ms");
             return kept;
         }
 

@@ -109,7 +109,10 @@ namespace HacKey
         public static void Click(int x, int y, ClickKind kind, Func<IList<int>> held)
         {
             List<int> lifted, added;
-            Send(Lift(kind == ClickKind.Command ? Mods.Ctrl : Mods.None, held(), out lifted, out added));
+            var command = kind == ClickKind.Command;
+            // A Ctrl-click presses Ctrl itself even if it looks held: the user may let go before the click arrives.
+            var holding = held().Where(vk => !command || Vk.ModifierOf(vk) != Mods.Ctrl).ToList();
+            Send(Lift(command ? Mods.Ctrl : Mods.None, holding, out lifted, out added));
             MoveMouse(x, y);
             if (kind == ClickKind.Right)
             {
@@ -131,7 +134,7 @@ namespace HacKey
             }
             Thread.Sleep(15);
             var now = held();
-            Send(Restore(lifted, added, now.Contains));
+            Send(Restore(lifted, added.Where(vk => !now.Contains(vk)).ToList(), now.Contains));
         }
     }
 }

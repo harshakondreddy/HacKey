@@ -50,7 +50,13 @@ namespace HacKey
             {
                 if (args.Contains("--after-update") || args.Contains("--restart"))
                     first = first || Wait(mutex);
-                if (!first) { show.Set(); return 0; }
+                if (!first)
+                {
+                    // Started by the user, so this copy may bring a window forward; hand that right to the first one.
+                    Native.AllowSetForegroundWindow(-1);
+                    show.Set();
+                    return 0;
+                }
                 Updater.CleanUp();
                 using (var app = new App(settingsPath, args))
                 {
