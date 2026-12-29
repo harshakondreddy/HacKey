@@ -102,7 +102,10 @@ namespace HacKey
             BeginInvoke((Action)(() =>
             {
                 var front = Native.GetForegroundWindow();
-                if (!_prompting && Visible && front != Handle) HidePanel("lost focus to " + Native.ProgramOf(front));
+                if (_prompting || !Visible || front == Handle) return;
+                // Replacing the control that had the keyboard can leave a hidden window of ours in front: take it back.
+                if (front != IntPtr.Zero && Native.ProcessOf(front) == System.Diagnostics.Process.GetCurrentProcess().Id) Activate();
+                else HidePanel("lost focus to " + Native.ProgramOf(front));
             }));
         }
 
