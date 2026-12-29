@@ -13,6 +13,7 @@ namespace HacKey.E2E
     {
         public CoverForm(Rectangle bounds)
         {
+            Text = "HacKey Cover";
             FormBorderStyle = FormBorderStyle.None;
             ShowInTaskbar = false;
             StartPosition = FormStartPosition.Manual;

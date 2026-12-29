@@ -295,7 +295,8 @@ namespace HacKey.E2E
                 {
                     try
                     {
-                        Thread.Sleep(2000);
+                        WaitFor(() => Sys.IsWindowVisible(Sys.FindWindow(null, "HacKey Cover")), 30000, "the covering window did not appear");
+                        Thread.Sleep(500);
                         // The new program may have taken the keyboard: give it back to the fixture.
                         var bounds = _fixture.On(() => _fixture.Bounds);
                         Sys.Click(bounds.X + 300, bounds.Y + 10);
@@ -386,7 +387,8 @@ namespace HacKey.E2E
             {
                 Show();
                 Choose("file");
-                Thread.Sleep(700);
+                WaitFor(() => Sys.IsWindowVisible(Sys.FindWindow("#32768", null)), 10000, "the File menu did not open");
+                Thread.Sleep(300);
                 var items = Show();
                 Shot("menu");
                 Expect(items.Count == 2 && items.All(s => s.Role == "MenuItem"), "labelled: " + string.Join(", ", items.Select(s => s.Role + " " + s.Title)));
