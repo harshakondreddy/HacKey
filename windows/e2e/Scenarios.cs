@@ -157,12 +157,26 @@ namespace HacKey.E2E
 
             Check("forty clicks in a row all land", () =>
             {
+                int interrupted = 0;
                 for (int i = 0; i < 40; i++)
                 {
-                    _fixture.ClearRecorded();
-                    Show();
-                    Choose(i % 2 == 0 ? "alpha" : "bravo");
-                    Got(i % 2 == 0 ? "click:Alpha Button" : "click:Bravo Button");
+                    int strays = _straysClosed;
+                    try
+                    {
+                        _fixture.ClearRecorded();
+                        Show();
+                        Choose(i % 2 == 0 ? "alpha" : "bravo");
+                        Got(i % 2 == 0 ? "click:Alpha Button" : "click:Bravo Button");
+                    }
+                    catch (Exception)
+                    {
+                        // Too long a run for the ARM runner's popup to miss. Redo only a click it demonstrably hit.
+                        Thread.Sleep(1500);
+                        if (strays == _straysClosed || ++interrupted > 3) throw;
+                        Say("    (click " + (i + 1) + " redone: the runner's window interrupted it)");
+                        Fresh();
+                        i--;
+                    }
                 }
             });
 
