@@ -91,12 +91,12 @@ jobs:
         continue-on-error: true
         run: choco install notepadplusplus vscode ffmpeg -y --no-progress
       - name: Keyboard layouts, scaling, third-party programs
-        timeout-minutes: 15
+        timeout-minutes: 20
         run: |
           $film = Start-Process ffmpeg -ArgumentList '-y -loglevel error -f gdigrab -framerate 3 -i desktop -vf scale=960:540 -c:v libx264 -preset ultrafast -pix_fmt yuv420p session.mkv' -PassThru -WindowStyle Hidden
           $failed = 0
           # Scaling last: it changes the screen for everything after it.
-          foreach ($mode in 'thirdparty', 'layouts', 'display') {
+          foreach ($mode in 'extras', 'thirdparty', 'layouts', 'display') {
             .\windows\e2e\bin\Release\net48\HacKeyE2E.exe windows\App\bin\Release\net48\HacKey.exe "env-out\$mode" $mode
             if ($LASTEXITCODE -ne 0) { $failed = 1 }
           }
