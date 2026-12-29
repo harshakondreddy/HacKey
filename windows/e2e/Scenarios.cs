@@ -228,6 +228,17 @@ namespace HacKey.E2E
                 return AutomationElement.FromHandle(window).FindAll(TreeScope.Descendants, Condition.TrueCondition).Cast<AutomationElement>()
                     .FirstOrDefault(e => e.Current.Name.Trim() == "HacKey" && !e.Current.IsOffscreen && e.Current.BoundingRectangle.Width < 80);
             };
+            // Copies the harness killed leave their icons behind until the pointer passes over them.
+            Action<string> sweep = cls =>
+            {
+                var window = Sys.FindWindow(cls, null);
+                if (window == IntPtr.Zero || !Sys.IsWindowVisible(window)) return;
+                var bounds = AutomationElement.FromHandle(window).Current.BoundingRectangle;
+                for (var y = bounds.Top + 8; y < bounds.Bottom; y += 16)
+                    for (var x = bounds.Left + 8; x < bounds.Right; x += 16) { Sys.SetCursorPos((int)x, (int)y); Thread.Sleep(15); }
+                Thread.Sleep(500);
+            };
+            sweep("NotifyIconOverflowWindow");
             var icon = look("Shell_TrayWnd") ?? look("TopLevelWindowForOverflowXamlIsland") ?? look("NotifyIconOverflowWindow");
             if (icon != null) return icon;
             var chevron = AutomationElement.FromHandle(Sys.FindWindow("Shell_TrayWnd", null)).FindAll(TreeScope.Descendants, Condition.TrueCondition)
@@ -236,6 +247,7 @@ namespace HacKey.E2E
             var r = chevron.Current.BoundingRectangle;
             Sys.Click((int)(r.X + r.Width / 2), (int)(r.Y + r.Height / 2));
             Thread.Sleep(1500);
+            sweep("NotifyIconOverflowWindow");
             return look("TopLevelWindowForOverflowXamlIsland") ?? look("NotifyIconOverflowWindow") ?? look("Shell_TrayWnd");
         }
 
