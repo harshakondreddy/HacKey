@@ -521,6 +521,8 @@ namespace HacKey.E2E
         {
             AutomationElement found = null;
             _seenInPanel = "nothing looked at";
+            var first = Sys.FindWindow(null, "HacKey");
+            Say("    " + DateTime.Now.ToString("HH:mm:ss.fff") + " looking for '" + name + "': window " + first + " visible " + Sys.IsWindowVisible(first) + " front " + Sys.GetForegroundWindow());
             var watch = Stopwatch.StartNew();
             while (found == null && watch.ElapsedMilliseconds < 8000)
             {
@@ -581,7 +583,7 @@ namespace HacKey.E2E
                 Func<string> state = () => { var w = Sys.FindWindow(null, "HacKey"); return w + " visible " + Sys.IsWindowVisible(w) + " front " + Sys.GetForegroundWindow(); };
                 Say("    before: " + state());
                 NoScan(() => Sys.Press(Ctrl, Shift, 'K'));
-                Say("    after: " + state());
+                Say("    after: " + DateTime.Now.ToString("HH:mm:ss.fff") + " " + state());
                 foreach (var line in ReadLog().Split('\n').Where(l => l.Contains("panel "))) Say("    | " + line.Trim());
             }, false);
             Check("a switch in the panel is saved", () =>
