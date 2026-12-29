@@ -64,7 +64,7 @@ the Windows app is expected to do for every Mac feature, and how each point is c
 | Open at login | `HKCU\…\Run`, or a scheduled task when running as administrator | E2E |
 | Turn off in the app you were just using | Same, by program name | Unit, E2E |
 | Restore defaults (keeps the ignored apps) | Same | E2E |
-| Check for Updates | Same, from releases tagged `win-v*`; the Mac release feed is left alone | Unit |
+| Check for Updates | Same, from releases tagged `win-v*`; the Mac release feed is left alone | Unit, E2E (local feed, test build) |
 | Single instance | Same; a second start opens the panel | E2E |
 | Tray icon: click for panel, right-click for menu | Same, notification area | Hand |
 
@@ -94,7 +94,8 @@ windows/
 * **Hooks** (`WH_KEYBOARD_LL`, `WH_MOUSE_LL`) replace the event tap.
 * **UI Automation** replaces the Accessibility tree; one cached query per window.
 * **Layered click-through top-most windows**, one per display, replace the overlay panel.
-* **`SendInput`** replaces `CGEvent`. Clicks are real clicks, as on the Mac.
+* **`SendInput`** replaces `CGEvent`. Clicks are real clicks, as on the Mac. Keys and wheel
+  turns are injected after the keyboard hook has returned, never from inside it.
 * A consumed key with a modifier held is followed by an unused key code, so Windows does
   not open a menu bar or the Start menu when the modifier is released.
 
@@ -107,3 +108,14 @@ windows/
 | Start menu and notification flyouts may be drawn above the labels | Only signed, installed "UIAccess" programs may draw above them | Needs paid or locally trusted signing; not done |
 | Exclusive full-screen games | No window can draw over them | Borderless full screen works |
 | Ctrl+Alt is also AltGr on some layouts | Windows treats them alike | Change the second shortcut in the panel |
+
+## 5. Not tested yet (needs a person at a real PC)
+
+The GitHub runners have one 1024×768 screen at 100% scaling and a US keyboard.
+
+* Display scaling above 100%, and two or more monitors.
+* Non-US keyboard layouts and AltGr on a physical keyboard.
+* Administrator windows, the "Run as administrator" switch and its login task.
+* Tray icon click and menu, the welcome balloon, lock and unlock, sleep and resume.
+* Electron apps (Teams, VS Code), Office, and apps you use daily.
+* Start menu and notification flyouts.

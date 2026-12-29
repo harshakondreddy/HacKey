@@ -387,7 +387,9 @@ namespace HacKey.E2E
             {
                 Show();
                 Choose("delta", Shift);
-                Thread.Sleep(700);
+                // "#32768" is the window class of a Win32 menu.
+                WaitFor(() => Sys.IsWindowVisible(Sys.FindWindow("#32768", null)), 10000, "the right-click opened no menu");
+                Thread.Sleep(300);
                 var items = Show();
                 LabelOf(items, "Rename Item");
                 Expect(items.All(s => s.Role == "MenuItem"), "more than the menu was labelled");

@@ -219,9 +219,9 @@ namespace HacKey
             return button;
         }
 
-        private void PickRow<T>(string title, IList<T> values, Func<T, string> name, T current, Action<T> set)
+        private void PickRow<T>(string title, IList<T> values, Func<T, string> name, T current, Action<T> set, Color? behind = null)
         {
-            var label = AddLabel(title, Px(14), _text, 24, 150, _card);
+            var label = AddLabel(title, Px(14), _text, 24, 150, behind ?? _card);
             var combo = new ComboBox
             {
                 DropDownStyle = ComboBoxStyle.DropDownList, Font = Px(13), AccessibleName = title, FlatStyle = FlatStyle.Flat,
@@ -276,7 +276,7 @@ namespace HacKey
             _y += title.PreferredHeight;
             var sub = AddLabel("Click and scroll with the keyboard", Px(12), _faint, 20, 300, _back);
             _y += sub.PreferredHeight + S(10);
-            PickRow("Appearance", All<AppearanceMode>(), a => a.ToString(), settings.Appearance, v => Change(s => s.Appearance = v));
+            PickRow("Appearance", All<AppearanceMode>(), a => a.ToString(), settings.Appearance, v => Change(s => s.Appearance = v), _back);
 
             Section("Click mode");
             ShortcutRow("Shortcut", ShortcutSlot.Click, settings.ClickPrimary, defaults.ClickPrimary, s => { s.ClickPrimary = defaults.ClickPrimary; s.ClickSecondary = defaults.ClickSecondary; });

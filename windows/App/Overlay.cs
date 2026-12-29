@@ -32,7 +32,7 @@ namespace HacKey
                 var local = new Rect(badge.Frame.X - screen.X, badge.Frame.Y - screen.Y, badge.Frame.Width, badge.Frame.Height);
                 Core.Point anchor;
                 // Menu-bar names take their badge underneath, taskbar buttons at their top edge: the name stays readable.
-                if (badge.Role == "MenuBarItem") anchor = new Core.Point(local.MidX, local.MaxY + Math.Max(0, height / 2 - 6 * scale));
+                if (badge.Role == "MenuBarItem") anchor = new Core.Point(local.MidX, local.MaxY + height / 2 - 2 * scale);
                 else if (badge.Role == "TaskbarItem") anchor = new Core.Point(local.MidX, local.Y + height / 3);
                 else anchor = Geometry.BadgeAnchor(local, width, height, scale);
                 var rect = Geometry.BadgeRect(anchor, width, height, screen.Width, screen.Height);
