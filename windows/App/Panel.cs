@@ -94,26 +94,16 @@ namespace HacKey
             Hide();
         }
 
-        protected override void OnHandleCreated(EventArgs e)
-        {
-            base.OnHandleCreated(e);
-            Log.Line("panel window " + Handle);
-        }
-
-        protected override void WndProc(ref Message m)
-        {
-            // WM_SHOWWINDOW, and WM_WINDOWPOSCHANGING with its hide flag
-            if (m.Msg == 0x18) Log.Line("panel WM_SHOWWINDOW " + m.WParam + " " + m.LParam + " " + Environment.StackTrace.Replace("\r\n", " / "));
-            if (m.Msg == 0x46 && (System.Runtime.InteropServices.Marshal.ReadInt32(m.LParam, IntPtr.Size == 8 ? 32 : 24) & 0x80) != 0)
-                Log.Line("panel hiding " + Environment.StackTrace.Replace("\r\n", " / "));
-            base.WndProc(ref m);
-        }
-
         protected override void OnDeactivate(EventArgs e)
         {
             base.OnDeactivate(e);
-            var front = Native.GetForegroundWindow();
-            if (!_prompting && Visible) HidePanel("lost focus to " + Native.ProgramOf(front) + " " + Native.ClassOf(front) + " '" + Native.TitleOf(front) + "'");
+            // Rebuilding after a change can report a deactivation while the panel is still in front:
+            // decide once things have settled, or every switch would close the panel.
+            BeginInvoke((Action)(() =>
+            {
+                var front = Native.GetForegroundWindow();
+                if (!_prompting && Visible && front != Handle) HidePanel("lost focus to " + Native.ProgramOf(front));
+            }));
         }
 
         protected override void OnKeyDown(KeyEventArgs e)

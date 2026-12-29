@@ -521,8 +521,6 @@ namespace HacKey.E2E
         {
             AutomationElement found = null;
             _seenInPanel = "nothing looked at";
-            var first = Sys.FindWindow(null, "HacKey");
-            Say("    " + DateTime.Now.ToString("HH:mm:ss.fff") + " looking for '" + name + "': window " + first + " visible " + Sys.IsWindowVisible(first) + " front " + Sys.GetForegroundWindow());
             var watch = Stopwatch.StartNew();
             while (found == null && watch.ElapsedMilliseconds < 8000)
             {
@@ -540,7 +538,6 @@ namespace HacKey.E2E
                 else _seenInPanel += " [window " + window + " not visible]";
                 if (found == null) Thread.Sleep(300);
             }
-            if (found == null) Say("    windows: " + Sys.WindowsOf(_hackey.Id) + " in front " + Sys.GetForegroundWindow());
             if (found == null) throw new Exception("no '" + name + "' control in the panel; in front '" + Sys.ForegroundTitle + "'; last seen " + (_seenInPanel.Length > 1500 ? _seenInPanel.Substring(0, 1500) : _seenInPanel));
             return found;
         }
@@ -578,18 +575,13 @@ namespace HacKey.E2E
                 Shot("panel");
                 Expect(Sys.ForegroundTitle == "HacKey", "in front: " + Sys.ForegroundTitle);
             });
-            Check("shortcuts do nothing inside HacKey's own panel", () =>
-            {
-                Func<string> state = () => { var w = Sys.FindWindow(null, "HacKey"); return w + " visible " + Sys.IsWindowVisible(w) + " front " + Sys.GetForegroundWindow(); };
-                Say("    before: " + state());
-                NoScan(() => Sys.Press(Ctrl, Shift, 'K'));
-                Say("    after: " + DateTime.Now.ToString("HH:mm:ss.fff") + " " + state());
-                foreach (var line in ReadLog().Split('\n').Where(l => l.Contains("panel "))) Say("    | " + line.Trim());
-            }, false);
+            Check("shortcuts do nothing inside HacKey's own panel", () => NoScan(() => Sys.Press(Ctrl, Shift, 'K')), false);
             Check("a switch in the panel is saved", () =>
             {
                 Use("Search by name");
                 WaitFor(() => Saved().LabelsOnlyMode, 3000, "not saved");
+                Thread.Sleep(1000);
+                Expect(Sys.IsWindowVisible(Sys.FindWindow(null, "HacKey")), "the panel closed after a change");
                 Use("Search by name");
                 WaitFor(() => !Saved().LabelsOnlyMode, 3000, "not saved");
             }, false);
