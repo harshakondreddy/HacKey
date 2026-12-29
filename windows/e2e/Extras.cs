@@ -16,7 +16,7 @@ namespace HacKey.E2E
         [StructLayout(LayoutKind.Sequential)]
         private struct HIGHCONTRAST { public int cbSize, dwFlags; public IntPtr scheme; }
 
-        [DllImport("user32.dll")] private static extern bool SystemParametersInfo(int action, int size, ref HIGHCONTRAST value, int flags);
+        [DllImport("user32.dll", SetLastError = true)] private static extern bool SystemParametersInfo(int action, int size, ref HIGHCONTRAST value, int flags);
 
         private static bool SetContrast(bool on)
         {
@@ -28,7 +28,15 @@ namespace HacKey.E2E
             value.scheme = scheme;
             var done = SystemParametersInfo(0x43, value.cbSize, ref value, 3);
             Thread.Sleep(6000);
-            return done && System.Windows.Forms.SystemInformation.HighContrast == on;
+            if (on && !System.Windows.Forms.SystemInformation.HighContrast)
+            {
+                // Some images ignore the call without the Themes service having been asked first; try the theme file.
+                Say("    (high contrast call: " + done + ", error " + Marshal.GetLastWin32Error() + ")");
+                var theme = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.Windows), @"Resources\Ease of Access Themes\hcblack.theme");
+                Say("    (theme file " + (File.Exists(theme) ? "found" : "missing") + ")");
+                if (File.Exists(theme)) { Process.Start(theme); Thread.Sleep(12000); Sys.Press(Alt, 0x73); Thread.Sleep(1000); }
+            }
+            return System.Windows.Forms.SystemInformation.HighContrast == on;
         }
 
         private static void ExtraTests()
@@ -106,6 +114,8 @@ namespace HacKey.E2E
                 Thread.Sleep(5000);
                 var seen = ShowUntil("System");
                 Say("    (" + seen.Count + " labels)");
+                // Where everything is, to check badge placement against the screenshot.
+                foreach (var line in ReadLog().Split('\n').Where(l => l.Contains("target\t") && !l.Contains("TaskbarItem"))) Say("    T " + line.Substring(line.IndexOf("target\t") + 7).TrimEnd());
                 Shot("settings-app");
                 Expect(seen.Count(s => s.Role != "TaskbarItem") >= 8, "too few: " + string.Join(", ", seen.Select(s => s.Title)));
                 Sys.Press(Esc);
