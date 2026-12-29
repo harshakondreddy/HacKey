@@ -66,3 +66,74 @@ jobs:
             e2e-out/*.png
             e2e-out/*.txt
             e2e-out/*.log
+
+  # Setups a runner does not start with: other resolutions and scaling, a second display, other keyboard
+  # layouts and real third-party programs. The whole run is filmed.
+  environments:
+    name: environments (x64)
+    runs-on: windows-latest
+    timeout-minutes: 40
+    defaults:
+      run:
+        shell: pwsh
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: 10.0.x
+      - name: Build
+        run: |
+          dotnet build windows/App -c Release
+          dotnet build windows/e2e -c Release
+      - name: Programs to point HacKey at
+        continue-on-error: true
+        run: choco install notepadplusplus vscode ffmpeg -y --no-progress
+      - name: Keyboard layouts, scaling, third-party programs
+        timeout-minutes: 15
+        run: |
+          $film = Start-Process ffmpeg -ArgumentList '-y -loglevel error -f gdigrab -framerate 3 -i desktop -vf scale=960:540 -c:v libx264 -preset ultrafast -pix_fmt yuv420p session.mkv' -PassThru -WindowStyle Hidden
+          $failed = 0
+          # Scaling last: it changes the screen for everything after it.
+          foreach ($mode in 'thirdparty', 'layouts', 'display') {
+            .\windows\e2e\bin\Release\net48\HacKeyE2E.exe windows\App\bin\Release\net48\HacKey.exe "env-out\$mode" $mode
+            if ($LASTEXITCODE -ne 0) { $failed = 1 }
+          }
+          Stop-Process -Id $film.Id
+          exit $failed
+      # A virtual second monitor from Amyuni's free driver. Only on this throwaway machine.
+      - name: Second display
+        if: ${{ !cancelled() }}
+        continue-on-error: true
+        timeout-minutes: 6
+        run: |
+          Invoke-WebRequest https://www.amyuni.com/downloads/usbmmidd_v2.zip -OutFile usbmmidd.zip
+          "driver archive SHA-256 " + (Get-FileHash usbmmidd.zip).Hash
+          Expand-Archive usbmmidd.zip -DestinationPath vdisplay
+          Push-Location vdisplay\usbmmidd_v2
+          .\deviceinstaller64.exe install usbmmidd.inf usbmmidd
+          .\deviceinstaller64.exe enableidd 1
+          Pop-Location
+          Start-Sleep 8
+          .\windows\e2e\bin\Release\net48\HacKeyE2E.exe windows\App\bin\Release\net48\HacKey.exe env-out\monitors monitors
+      - name: Contact sheet of the recording
+        if: ${{ !cancelled() }}
+        continue-on-error: true
+        run: |
+          ffmpeg -loglevel error -i session.mkv -vf "fps=1/5,scale=384:216,tile=4x5" -q:v 6 env-out\sheet-%02d.jpg
+      - name: Screenshots in the log
+        if: ${{ !cancelled() }}
+        run: |
+          Get-ChildItem env-out -Recurse -Include *.png, *.jpg -ErrorAction SilentlyContinue | ForEach-Object {
+            "SHOT-BEGIN $($_.Directory.Name)-$($_.Name)"
+            [Convert]::ToBase64String([IO.File]::ReadAllBytes($_.FullName))
+            "SHOT-END"
+          }
+      - uses: actions/upload-artifact@v4
+        if: ${{ !cancelled() }}
+        with:
+          name: hackey-windows-environments
+          path: |
+            session.mkv
+            env-out/**

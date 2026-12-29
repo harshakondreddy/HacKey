@@ -89,6 +89,35 @@ namespace HacKey.E2E
             Thread.Sleep(100);
         }
 
+        [DllImport("user32.dll")] private static extern uint MapVirtualKeyEx(uint code, uint type, IntPtr layout);
+        [DllImport("user32.dll", CharSet = CharSet.Unicode)] public static extern IntPtr LoadKeyboardLayout(string klid, uint flags);
+        [DllImport("user32.dll")] public static extern IntPtr GetKeyboardLayout(int thread);
+        [DllImport("user32.dll")] public static extern uint GetGuiResources(IntPtr process, uint flags);
+
+        /// <summary>The physical key with this scan code, as a keyboard with that layout would report it.</summary>
+        public static void TapScan(int scan, IntPtr layout)
+        {
+            var vk = (ushort)MapVirtualKeyEx((uint)scan, 1, layout);
+            Send(new INPUT { type = 1, u = new UNION { key = new KEY { vk = vk, scan = (ushort)scan } } });
+            Send(new INPUT { type = 1, u = new UNION { key = new KEY { vk = vk, scan = (ushort)scan, flags = 2 } } });
+        }
+
+        /// <summary>A key event with no pause after it, for hammering.</summary>
+        public static void Quick(int vk, bool down)
+        {
+            var input = new INPUT { type = 1, u = new UNION { key = new KEY { vk = (ushort)vk, scan = (ushort)MapVirtualKey((uint)vk, 0), flags = down ? 0u : 2u } } };
+            SendInput(1, new[] { input }, Marshal.SizeOf(typeof(INPUT)));
+        }
+
+        public static void RightClick(int x, int y)
+        {
+            SetCursorPos(x, y);
+            Thread.Sleep(50);
+            Send(new INPUT { type = 0, u = new UNION { mouse = new MOUSE { flags = 8 } } });
+            Send(new INPUT { type = 0, u = new UNION { mouse = new MOUSE { flags = 16 } } });
+            Thread.Sleep(100);
+        }
+
         public static void ReleaseModifiers()
         {
             foreach (var vk in new[] { 0xA0, 0xA1, 0xA2, 0xA3, 0xA4, 0xA5, 0x5B, 0x5C })
@@ -97,7 +126,8 @@ namespace HacKey.E2E
 
         public static void Screenshot(string path)
         {
-            var bounds = System.Windows.Forms.Screen.PrimaryScreen.Bounds;
+            // Every display, including ones left of or above the main one.
+            var bounds = System.Windows.Forms.SystemInformation.VirtualScreen;
             using (var bitmap = new Bitmap(bounds.Width, bounds.Height, PixelFormat.Format24bppRgb))
             {
                 using (var g = Graphics.FromImage(bitmap))
@@ -105,7 +135,7 @@ namespace HacKey.E2E
                     var target = g.GetHdc();
                     var screen = GetDC(IntPtr.Zero);
                     // SRCCOPY | CAPTUREBLT: without the second the layered label window is not in the picture.
-                    BitBlt(target, 0, 0, bounds.Width, bounds.Height, screen, 0, 0, 0x00CC0020 | 0x40000000);
+                    BitBlt(target, 0, 0, bounds.Width, bounds.Height, screen, bounds.X, bounds.Y, 0x00CC0020 | 0x40000000);
                     ReleaseDC(IntPtr.Zero, screen);
                     g.ReleaseHdc(target);
                 }

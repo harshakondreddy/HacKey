@@ -38,6 +38,18 @@ public class SessionTests
 
     static void TypeName(Session s, string name = "save as") { foreach (var c in name) s.Handle(Type(c.ToString())); }
 
+        [Fact]
+        public void PunctuationShortcutsFollowThePhysicalKey()
+        {
+            // German: the key where US has ';' types ö and is reported as OEM_3; "ü" (US '[') as OEM_1.
+            Assert.Equal(0xBA, Vk.Physical(0xC0, 0x27));
+            Assert.Equal(0xDB, Vk.Physical(0xBA, 0x1A));
+            Assert.Equal(0xDE, Vk.Physical(0xDE, 0x28));
+            // Letters keep their own code (AZERTY has M where US has ';'), as do keys with no scan code.
+            Assert.Equal('M', Vk.Physical('M', 0x27));
+            Assert.Equal(0xBA, Vk.Physical(0xBA, 0));
+        }
+
     [Fact] public void IdleKeysPassThrough() => Assert.False(new Session().Handle(Type("a")).Consumed);
 
     [Fact] public void ActivationScansAndTogglesOff()

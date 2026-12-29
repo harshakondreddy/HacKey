@@ -17,7 +17,7 @@ namespace HacKey.E2E
         public string Label, Role, Title;
     }
 
-    internal static class Program
+    internal static partial class Program
     {
         private static string _exe, _out, _settings, _log;
         private static Process _hackey;
@@ -44,8 +44,15 @@ namespace HacKey.E2E
                 ClearTheDesktop();
                 new Thread(() => { while (true) { CloseStrays(); Thread.Sleep(500); } }) { IsBackground = true }.Start();
                 _fixture = Fixture.Start();
+                Func<string, bool> wanted = mode => only.Split(',').Contains(mode);
                 if (only == "all" || only == "fixture") FixtureTests();
+                if (only == "all" || wanted("stress")) StressTests();
+                if (wanted("display")) DisplayTests();
+                if (wanted("monitors")) MonitorTests();
+                if (wanted("layouts")) LayoutTests();
+                if (wanted("thirdparty")) ThirdPartyTests();
                 if (only == "all" || only == "panel") PanelTests();
+                if (only == "all" || wanted("tray")) TrayTests();
                 if (only == "all" || only == "apps") AppTests();
                 if (only == "update") UpdateTest(Path.GetFullPath(args[3]));
             }
@@ -554,7 +561,7 @@ namespace HacKey.E2E
                     try
                     {
                         var all = AutomationElement.FromHandle(window).FindAll(TreeScope.Descendants, Condition.TrueCondition).Cast<AutomationElement>().ToList();
-                        found = all.FirstOrDefault(e => e.Current.Name == name && e.Current.ControlType != ControlType.Text);
+                        found = all.FirstOrDefault(e => (name.EndsWith("*") ? e.Current.Name.StartsWith(name.TrimEnd('*')) : e.Current.Name == name) && e.Current.ControlType != ControlType.Text);
                         _seenInPanel = all.Count + " elements: " + string.Join(" | ", all.Select(e => e.Current.ControlType.ProgrammaticName.Replace("ControlType.", "") + ":" + e.Current.Name));
                     }
                     catch (Exception error) { _seenInPanel = error.GetType().Name + " " + error.Message; }

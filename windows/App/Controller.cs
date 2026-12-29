@@ -159,7 +159,7 @@ namespace HacKey
                         // Windows gives up on a slow hook and lets the key through: leave a trace if it gets close.
                         int waited = unchecked(Environment.TickCount - key.time);
                         var watch = Stopwatch.StartNew();
-                        var swallow = Handle(key.vkCode, key.scanCode, down);
+                        var swallow = Handle(Vk.Physical(key.vkCode, key.scanCode), key.scanCode, down);
                         if (waited > 100 || watch.ElapsedMilliseconds > 100) Log.Line("slow key " + key.vkCode + ": waited " + waited + "ms, took " + watch.ElapsedMilliseconds + "ms");
                         if (swallow) return new IntPtr(1);
                     }

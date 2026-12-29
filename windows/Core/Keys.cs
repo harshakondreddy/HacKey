@@ -10,6 +10,31 @@ namespace HacKey.Core
     /// <summary>Windows virtual-key codes used by name.</summary>
     public static class Vk
     {
+        /// <summary>
+        /// Punctuation keys get different codes on different keyboard layouts. Shortcuts follow the physical key,
+        /// as on the Mac: translate by scan code to what that key is called on a US keyboard. Letters keep the
+        /// code of the letter printed on them.
+        /// </summary>
+        public static int Physical(int vk, int scan)
+        {
+            if (!(vk >= 0xBA && vk <= 0xC0) && !(vk >= 0xDB && vk <= 0xDF)) return vk;
+            switch (scan)
+            {
+                case 0x0C: return 0xBD;
+                case 0x0D: return 0xBB;
+                case 0x1A: return 0xDB;
+                case 0x1B: return 0xDD;
+                case 0x27: return 0xBA;
+                case 0x28: return 0xDE;
+                case 0x29: return 0xC0;
+                case 0x2B: return 0xDC;
+                case 0x33: return 0xBC;
+                case 0x34: return 0xBE;
+                case 0x35: return 0xBF;
+                default: return vk;
+            }
+        }
+
         public const int Back = 0x08, Tab = 0x09, Return = 0x0D, Pause = 0x13, CapsLock = 0x14, Escape = 0x1B, Space = 0x20;
         public const int PageUp = 0x21, PageDown = 0x22, End = 0x23, Home = 0x24;
         public const int Left = 0x25, Up = 0x26, Right = 0x27, Down = 0x28, Delete = 0x2E;
