@@ -68,7 +68,13 @@ namespace HacKey.E2E
         private static void ClearTheDesktop()
         {
             if (Environment.GetEnvironmentVariable("GITHUB_ACTIONS") != "true") return;
-            MinimiseTerminal();
+            // The ARM image starts a WSL terminal and a sign-in page, which keep jumping in front mid-test.
+            foreach (var name in new[] { "WindowsTerminal", "wsl" })
+                foreach (var stray in Process.GetProcessesByName(name))
+                {
+                    try { stray.Kill(); Say("closed the runner's " + name); }
+                    catch (Exception error) { Say("could not close " + name + ": " + error.Message); }
+                }
             for (int attempt = 0; attempt < 6; attempt++)
             {
                 var window = Sys.GetForegroundWindow();
@@ -587,18 +593,18 @@ namespace HacKey.E2E
             }, false);
             Check("recording a shortcut, refusing a system one, resetting", () =>
             {
-                Use("Ctrl+Shift+K");
+                Use("Shortcut: Ctrl+Shift+K");
                 Sys.Press(Ctrl, Shift, 'U');
                 WaitFor(() => Saved().ClickPrimary.Code == 'U', 3000, "not recorded");
                 Thread.Sleep(500);
-                Use("Ctrl+Shift+U");
+                Use("Shortcut: Ctrl+Shift+U");
                 Sys.Press(Ctrl, 'C');
                 Thread.Sleep(600);
                 Expect(Saved().ClickPrimary.Code == 'U', "a system shortcut was accepted");
                 Shot("panel-refused");
                 Sys.Press(Esc);
                 Thread.Sleep(600);
-                Use("\u21BA");
+                Use("Reset Shortcut");
                 WaitFor(() => Saved().ClickPrimary.Code == 'K', 3000, "not reset");
             }, false);
             Check("Open at login is set and removed", () =>
