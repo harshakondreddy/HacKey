@@ -38,6 +38,27 @@ namespace HacKey.E2E
 
         [DllImport("user32.dll")] public static extern bool ShowWindow(IntPtr window, int command);
 
+        private delegate bool EnumProc(IntPtr window, IntPtr data);
+        [DllImport("user32.dll")] private static extern bool EnumWindows(EnumProc callback, IntPtr data);
+
+        public static string WindowsOf(int process)
+        {
+            var list = new StringBuilder();
+            EnumWindows((window, data) =>
+            {
+                int id;
+                GetWindowThreadProcessId(window, out id);
+                if (id != process) return true;
+                var title = new StringBuilder(128);
+                var cls = new StringBuilder(128);
+                GetWindowText(window, title, 128);
+                GetClassName(window, cls, 128);
+                list.Append(window + " '" + title + "' " + cls + (IsWindowVisible(window) ? " visible; " : " hidden; "));
+                return true;
+            }, IntPtr.Zero);
+            return list.ToString();
+        }
+
         public static string ForegroundTitle { get { var s = new StringBuilder(512); GetWindowText(GetForegroundWindow(), s, 512); return s.ToString(); } }
         public static string ForegroundClass { get { var s = new StringBuilder(256); GetClassName(GetForegroundWindow(), s, 256); return s.ToString(); } }
 
