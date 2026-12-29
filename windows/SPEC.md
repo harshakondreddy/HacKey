@@ -109,16 +109,25 @@ windows/
 | Exclusive full-screen games | No window can draw over them | Borderless full screen works |
 | Ctrl+Alt is also AltGr on some layouts | Windows treats them alike | Change the second shortcut in the panel |
 
-## 5. Not tested yet (needs a person at a real PC)
+## 5. What the runners cover, and what they cannot
 
-The GitHub runners have one 1024×768 screen at 100% scaling and a US keyboard.
+Covered on GitHub runners (screenshots in [docs/windows](../docs/windows/README.md)):
 
-* Display scaling above 100%, and two or more monitors.
-* Non-US keyboard layouts and AltGr on a physical keyboard.
-* Administrator windows, the "Run as administrator" switch and its login task.
-* Tray icon click and menu, the welcome balloon, lock and unlock, sleep and resume.
-* Electron apps (Teams, VS Code), Office, and apps you use daily.
-* Start menu and notification flyouts.
+* The Mac stress run: full screen, a second display (virtual), a menu taller than its window,
+  150 rapid toggles with a leak check, multi-key shortcut recording. Plus 300 controls and 40
+  clicks in a row.
+* 1920x1080, and 125% and 150% scaling, changed while running and at start.
+* German, French and Russian keyboard layouts, and AltGr on German.
+* Notepad, Notepad++, Visual Studio Code, Edge, File Explorer, the desktop.
+* The tray icon, its menu and Quit. Updating, and refusing a bad download.
 
-The x64 runner passes every end-to-end check. The ARM runner does too in some runs, but in
-others it opens its own WSL install window mid-test, and checks running at that moment fail.
+Not covered, needs a person at a real PC:
+
+* A physical keyboard and mouse.
+* Lock and unlock, sleep and resume (locking a runner ends its desktop session).
+* A normal (non-administrator) HacKey facing administrator windows: runners run everything elevated.
+* The UAC prompt, Start menu and notification flyouts, the welcome balloon.
+* Two monitors with different scaling. Microsoft Office, Teams and your own daily apps.
+
+The x64 runner passes every check. The ARM runner opens its own WSL install window on a timer,
+which interrupts whatever is being tested; it passes in full only in some runs.

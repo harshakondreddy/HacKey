@@ -64,17 +64,26 @@ namespace HacKey.Core
             return new Rect(x, y, width, height);
         }
 
-        /// <summary>Step sideways, never down: a badge pushed onto the next row looks like it belongs to that row.</summary>
+        /// <summary>
+        /// The nearest free place for a badge: sideways along its row, else a row or two up. Never down: a badge pushed
+        /// onto the next row looks like it belongs to that row. Stays where it is if nowhere close is free.
+        /// </summary>
         public static Rect StepAside(Rect rect, IList<Rect> placed, double boundsWidth, double boundsHeight)
         {
-            for (int i = 0; i < 4; i++)
+            if (!placed.Any(rect.Intersects)) return rect;
+            foreach (var y in new[] { 0, 1, 2 }.Select(rows => rect.Y - rows * (rect.Height + 1)))
             {
-                int hit = -1;
-                for (int j = 0; j < placed.Count; j++) if (placed[j].Intersects(rect)) { hit = j; break; }
-                if (hit < 0) break;
-                double right = placed[hit].MaxX + 1;
-                double x = right + rect.Width <= boundsWidth ? right : placed[hit].X - rect.Width - 1;
-                rect = BadgeRect(new Point(x + rect.Width / 2, rect.MidY), rect.Width, rect.Height, boundsWidth, boundsHeight);
+                if (y < 0) break;
+                var row = new Rect(0, y, boundsWidth, rect.Height);
+                var best = placed.Where(row.Intersects)
+                    .SelectMany(p => new[] { p.MaxX + 1, p.X - rect.Width - 1 })
+                    .Concat(new[] { rect.X })
+                    .Where(x => x >= 0 && x + rect.Width <= boundsWidth && Math.Abs(x - rect.X) <= rect.Width * 3)
+                    .OrderBy(x => Math.Abs(x - rect.X))
+                    .Select(x => new Rect(x, y, rect.Width, rect.Height))
+                    .Where(candidate => !placed.Any(candidate.Intersects))
+                    .ToList();
+                if (best.Count > 0) return best[0];
             }
             return rect;
         }

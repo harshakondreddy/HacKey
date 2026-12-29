@@ -495,6 +495,20 @@ public class RuleTests
         Assert.False(stepped.Intersects(edge));
     }
 
+    [Fact] public void PackedBadgesNeverCoverEachOther()
+    {
+        // A crowded notification area against the right edge of the screen.
+        var placed = new System.Collections.Generic.List<Rect>();
+        for (int i = 0; i < 12; i++)
+        {
+            var wanted = Geometry.BadgeRect(new Point(760 + i * 24, 500), 30, 20, 1024, 768);
+            var rect = Geometry.StepAside(wanted, placed, 1024, 768);
+            Assert.DoesNotContain(placed, rect.Intersects);
+            Assert.True(rect.X >= 0 && rect.MaxX <= 1024 && rect.Y <= wanted.Y);
+            placed.Add(rect);
+        }
+    }
+
     [Fact] public void ScrollAreasBiggestFirstWithoutEchoes()
     {
         var areas = new[] { new Rect(0, 0, 100, 100), new Rect(0, 0, 500, 500), new Rect(2, 2, 496, 496) };
