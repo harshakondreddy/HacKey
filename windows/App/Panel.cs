@@ -97,7 +97,8 @@ namespace HacKey
         protected override void OnDeactivate(EventArgs e)
         {
             base.OnDeactivate(e);
-            if (!_prompting && Visible) HidePanel("lost focus to " + Native.ProgramOf(Native.GetForegroundWindow()));
+            var front = Native.GetForegroundWindow();
+            if (!_prompting && Visible) HidePanel("lost focus to " + Native.ProgramOf(front) + " " + Native.ClassOf(front) + " '" + Native.TitleOf(front) + "'");
         }
 
         protected override void OnKeyDown(KeyEventArgs e)

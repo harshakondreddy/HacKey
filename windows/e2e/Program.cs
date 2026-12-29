@@ -520,22 +520,25 @@ namespace HacKey.E2E
         private static AutomationElement PanelElement(string name)
         {
             AutomationElement found = null;
-            try { WaitFor(() =>
+            _seenInPanel = "nothing looked at";
+            var watch = Stopwatch.StartNew();
+            while (found == null && watch.ElapsedMilliseconds < 8000)
             {
                 var window = Sys.FindWindow(null, "HacKey");
-                if (window == IntPtr.Zero || !Sys.IsWindowVisible(window)) return false;
-                var all = AutomationElement.FromHandle(window).FindAll(TreeScope.Descendants, new PropertyCondition(AutomationElement.NameProperty, name));
-                found = all.Cast<AutomationElement>().FirstOrDefault(e => e.Current.ControlType != ControlType.Text);
-                if (found == null) _seenInPanel = string.Join(" | ", AutomationElement.FromHandle(window).FindAll(TreeScope.Descendants, Condition.TrueCondition)
-                    .Cast<AutomationElement>().Select(e => e.Current.ControlType.ProgrammaticName.Replace("ControlType.", "") + ":" + e.Current.Name));
-                return found != null;
-            }, 8000, ""); }
-            catch (Exception)
-            {
-                var window = Sys.FindWindow(null, "HacKey");
-                throw new Exception("no '" + name + "' control in the panel; window " + window + ", visible " + Sys.IsWindowVisible(window)
-                    + ", in front '" + Sys.ForegroundTitle + "', it has " + _seenInPanel);
+                if (window != IntPtr.Zero && Sys.IsWindowVisible(window))
+                {
+                    try
+                    {
+                        var all = AutomationElement.FromHandle(window).FindAll(TreeScope.Descendants, Condition.TrueCondition).Cast<AutomationElement>().ToList();
+                        found = all.FirstOrDefault(e => e.Current.Name == name && e.Current.ControlType != ControlType.Text);
+                        _seenInPanel = all.Count + " elements: " + string.Join(" | ", all.Select(e => e.Current.ControlType.ProgrammaticName.Replace("ControlType.", "") + ":" + e.Current.Name));
+                    }
+                    catch (Exception error) { _seenInPanel = error.GetType().Name + " " + error.Message; }
+                }
+                else _seenInPanel += " [window " + window + " not visible]";
+                if (found == null) Thread.Sleep(300);
             }
+            if (found == null) throw new Exception("no '" + name + "' control in the panel; in front '" + Sys.ForegroundTitle + "'; last seen " + (_seenInPanel.Length > 1500 ? _seenInPanel.Substring(0, 1500) : _seenInPanel));
             return found;
         }
 

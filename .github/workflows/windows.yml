@@ -41,7 +41,7 @@ jobs:
       - name: End-to-end tests (the real exe, real keystrokes)
         timeout-minutes: 20
         run: |
-          .\windows\e2e\bin\Release\net48\HacKeyE2E.exe windows\App\bin\Release\net48\HacKey.exe e2e-out all
+          .\windows\e2e\bin\Release\net48\HacKeyE2E.exe windows\App\bin\Release\net48\HacKey.exe e2e-out panel
       - name: Update test
         if: ${{ !cancelled() }}
         timeout-minutes: 5

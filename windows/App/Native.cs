@@ -96,6 +96,13 @@ namespace HacKey
             return found ? System.IO.Path.GetFileNameWithoutExtension(name.ToString()).ToLowerInvariant() : "";
         }
 
+        public static string TitleOf(IntPtr window)
+        {
+            var text = new System.Text.StringBuilder(256);
+            GetWindowText(window, text, 256);
+            return text.ToString();
+        }
+
         public static int ProcessOf(IntPtr window)
         {
             int id;

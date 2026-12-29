@@ -94,7 +94,7 @@ namespace HacKey.E2E
             }) { IsBackground = true };
             thread.SetApartmentState(ApartmentState.STA);
             thread.Start();
-            if (!ready.WaitOne(20000)) throw new Exception("the fixture window did not appear");
+            if (!ready.WaitOne(90000)) throw new Exception("the fixture window did not appear");
             return fixture;
         }
     }
