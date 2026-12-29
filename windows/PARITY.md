@@ -1,0 +1,40 @@
+# Mac vs Windows parity
+
+Sources: README, docs/FEATURES.md, docs/BUGS.md (1-58), docs/TEST_PLAN.md, docs/HANDOFF.md,
+CHANGELOG and the Mac sources. Earlier chat sessions could not be opened from here.
+Proof: `U:` unit test, `E:` end-to-end check on a Windows runner, `R:` code review only, `PC:` needs a real PC.
+The feature-by-feature table with proofs is in [SPEC.md](SPEC.md#2-expectations-feature-by-feature).
+
+## Gaps
+
+| Gap | Mac | Windows | State |
+|---|---|---|---|
+| Caps Lock turns the arrow keys on and off (requested, HANDOFF "Open items") | missing | missing | building |
+| High-contrast themes | follows system colours | badges and panel ignore them | building |
+| Install / uninstall | drag to Applications | run from any folder only | building |
+| Physical second monitor, Notion, Office, Teams | not verified | not verified | PC |
+
+## Mac bug history, checked against Windows
+
+A fixed Mac bug is a use case. Numbers are docs/BUGS.md.
+
+| Mac bugs | What must hold | Windows proof |
+|---|---|---|
+| 1, 2, 16, 18, 44 | Scrolling goes to the chosen area, right direction | E: scroll mode, Alt+; / Alt+' · U: ScrollAreaSelectionByDigit, ScrollAreasBiggestFirstWithoutEchoes |
+| 3, 14, 34 | System shortcuts pass; key-ups swallowed; early Enter and held modifiers forgiven | U: ReturnPressedBeforeScanFinishesStillClicks, StillHeldShortcutModifiersAreForgivenForAMoment, RepeatsOfASwallowedKeyStaySwallowed |
+| 4, 42 | Mouse click and app switch leave; own clicks do not | E: a mouse click leaves; continuous mode |
+| 6, 7 | Bad settings file never loses or crashes | U: MissingAndWrongTypedFieldsFallBack, MissingFileWritesDefaultsAndBrokenFileIsBackedUp |
+| 8, 17, 49 | Multiple displays, unplugged display, off-screen items | E: second display · U: BadgesStayOffTheContentAndOnScreen · PC: unplug |
+| 9-11, 31, 41, 53 | Fast scans, hung apps, rapid toggling | E: 300 buttons, 150 rapid toggles · R: UI Automation timeouts |
+| 13, 22, 23, 52, 57 | Shortcut rules | U: RecordingRefusesClashes, ShortcutWithout... · E: recording |
+| 15, 47 | Mode switch resets; empty Enter does nothing | U: SwitchingModeResetsState, EnterWithNothingTypedDoesNotClickTheFirstLabel |
+| 19-21, 26, 29, 36, 39, 40 | One badge per thing, placed beside it | U: DuplicatesAndReadingOrder, RowWithNameFieldKeepsOnlyTheOpenableThing, PackedBadgesNeverCoverEachOther |
+| 27 | Enter on a file opens it | E: File Explorer |
+| 28, 30 | Nothing for scrolled-out rows or scrollbar parts | E: nothing hidden is labelled · R |
+| 32, 45, 46, 55 | Menus, tray, taskbar, right-click menus | E: menu-bar menu, right-click menu, menu taller than window, taskbar |
+| 33, 54 | Never act on own panel; quit with a dialog open | E: shortcuts do nothing inside HacKey's own panel · R |
+| 35, 48, 58 | Chromium/Electron first scan | E: Edge, VS Code |
+| 37, 38 | Fuzzy and label typing order | U: FuzzyMatching..., TypingABadgeLabelSelectsThatElement |
+| 50, 56 | Full-screen apps | E: a full-screen window |
+| 51 | Panel readable in both themes | E: panel screenshots |
+| 5, 24, 12, 25, 43 | macOS permission and build specifics | not applicable |
