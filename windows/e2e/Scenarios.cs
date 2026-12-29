@@ -253,6 +253,10 @@ namespace HacKey.E2E
                 Shot("tray-panel");
                 Sys.Press(Esc);
                 Thread.Sleep(1000);
+                // Dismiss an overflow flyout left open, or it closes just as the right-click arrives.
+                var bounds = _fixture.On(() => _fixture.Bounds);
+                Sys.Click(bounds.X + 300, bounds.Y + 10);
+                Thread.Sleep(1500);
                 icon = TrayIcon();
                 r = icon.Current.BoundingRectangle;
                 Sys.RightClick((int)(r.X + r.Width / 2), (int)(r.Y + r.Height / 2));
