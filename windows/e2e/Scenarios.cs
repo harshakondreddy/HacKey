@@ -224,7 +224,8 @@ namespace HacKey.E2E
             Func<string, AutomationElement> look = cls =>
             {
                 var window = Sys.FindWindow(cls, null);
-                if (window == IntPtr.Zero) return null;
+                // A closed overflow flyout still reports where its icons were.
+                if (window == IntPtr.Zero || !Sys.IsWindowVisible(window)) return null;
                 return AutomationElement.FromHandle(window).FindAll(TreeScope.Descendants, Condition.TrueCondition).Cast<AutomationElement>()
                     .FirstOrDefault(e => e.Current.Name.Trim() == "HacKey" && !e.Current.IsOffscreen && e.Current.BoundingRectangle.Width < 80);
             };
