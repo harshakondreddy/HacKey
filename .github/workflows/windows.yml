@@ -70,8 +70,12 @@ jobs:
   # Setups a runner does not start with: other resolutions and scaling, a second display, other keyboard
   # layouts and real third-party programs. The whole run is filmed.
   environments:
-    name: environments (x64)
-    runs-on: windows-latest
+    name: environments (${{ matrix.os }})
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [windows-latest, windows-2022]
     timeout-minutes: 40
     defaults:
       run:
@@ -133,7 +137,7 @@ jobs:
       - uses: actions/upload-artifact@v4
         if: ${{ !cancelled() }}
         with:
-          name: hackey-windows-environments
+          name: hackey-environments-${{ matrix.os }}
           path: |
             session.mkv
             env-out/**
