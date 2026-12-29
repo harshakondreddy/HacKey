@@ -495,6 +495,20 @@ public class RuleTests
         Assert.False(stepped.Intersects(edge));
     }
 
+    [Fact] public void APushedBadgeNeverLandsOnAMenuName()
+    {
+        // A packed toolbar right under a menu bar: rows above are menu names, so overflow goes below.
+        var menus = new[] { new Rect(0, 78, 600, 20) };
+        var placed = new System.Collections.Generic.List<Rect>();
+        for (int i = 0; i < 16; i++)
+        {
+            var wanted = Geometry.BadgeRect(new Point(100 + i * 16, 110), 22, 17, 1024, 768);
+            var rect = Geometry.StepAside(wanted, placed, 1024, 768, menus);
+            if (!rect.Equals(wanted)) Assert.False(rect.Intersects(menus[0]), "moved onto the menu: " + rect);
+            placed.Add(rect);
+        }
+    }
+
     [Fact] public void PackedBadgesNeverCoverEachOther()
     {
         // A crowded notification area against the right edge of the screen.
@@ -504,7 +518,7 @@ public class RuleTests
             var wanted = Geometry.BadgeRect(new Point(760 + i * 24, 500), 30, 20, 1024, 768);
             var rect = Geometry.StepAside(wanted, placed, 1024, 768);
             Assert.DoesNotContain(placed, rect.Intersects);
-            Assert.True(rect.X >= 0 && rect.MaxX <= 1024 && rect.Y <= wanted.Y);
+            Assert.True(rect.X >= 0 && rect.MaxX <= 1024 && rect.Y <= wanted.Y + rect.Height + 1);
             placed.Add(rect);
         }
     }

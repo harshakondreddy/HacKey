@@ -46,8 +46,9 @@ namespace HacKey.Core
         public static Point BadgeAnchor(Rect element, double badgeWidth, double badgeHeight, double scale = 1)
         {
             // A line of text (file name, menu item, list row): just left of where it starts.
+            // Bare text such as a link has no padding to sit on: end right where the letters begin.
             if (element.Width >= 80 * scale && element.Height <= 36 * scale)
-                return new Point(element.X + 5 * scale - badgeWidth / 2, element.MidY);
+                return new Point(element.X + (element.Height <= 16 * scale ? 0 : 5 * scale) - badgeWidth / 2, element.MidY);
             // A large button, card or field: its top-left corner.
             if (element.Width >= 80 * scale)
                 return new Point(element.X + 6 * scale, element.Y + Math.Min(element.Height / 2, 14 * scale));
@@ -65,15 +66,16 @@ namespace HacKey.Core
         }
 
         /// <summary>
-        /// The nearest free place for a badge: sideways along its row, else a row or two up. Never down: a badge pushed
-        /// onto the next row looks like it belongs to that row. Stays where it is if nowhere close is free.
+        /// The nearest free place for a badge: sideways along its row, else a row or two up, and only then one down: a
+        /// badge pushed onto the next row looks like it belongs to that row. A moved badge never lands on anything in
+        /// <paramref name="keepClear"/> (menu names). Stays where it is if nowhere close is free.
         /// </summary>
-        public static Rect StepAside(Rect rect, IList<Rect> placed, double boundsWidth, double boundsHeight)
+        public static Rect StepAside(Rect rect, IList<Rect> placed, double boundsWidth, double boundsHeight, IList<Rect> keepClear = null)
         {
             if (!placed.Any(rect.Intersects)) return rect;
-            foreach (var y in new[] { 0, 1, 2 }.Select(rows => rect.Y - rows * (rect.Height + 1)))
+            foreach (var y in new[] { 0, -1, -2, 1 }.Select(rows => rect.Y + rows * (rect.Height + 1)))
             {
-                if (y < 0) break;
+                if (y < 0 || y + rect.Height > boundsHeight) continue;
                 var row = new Rect(0, y, boundsWidth, rect.Height);
                 var best = placed.Where(row.Intersects)
                     .SelectMany(p => new[] { p.MaxX + 1, p.X - rect.Width - 1 })
@@ -81,7 +83,7 @@ namespace HacKey.Core
                     .Where(x => x >= 0 && x + rect.Width <= boundsWidth && Math.Abs(x - rect.X) <= rect.Width * 3)
                     .OrderBy(x => Math.Abs(x - rect.X))
                     .Select(x => new Rect(x, y, rect.Width, rect.Height))
-                    .Where(candidate => !placed.Any(candidate.Intersects))
+                    .Where(candidate => !placed.Any(candidate.Intersects) && (keepClear == null || !keepClear.Any(candidate.Intersects)))
                     .ToList();
                 if (best.Count > 0) return best[0];
             }

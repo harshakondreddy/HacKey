@@ -221,6 +221,12 @@ namespace HacKey
                 FlatStyle = FlatStyle.Flat, Bounds = new Rectangle(S(x), _y, S(width), S(28)), UseMnemonic = false,
             };
             button.FlatAppearance.BorderSize = 0;
+            if (SystemInformation.HighContrast)
+            {
+                button.BackColor = SystemColors.Window;
+                button.ForeColor = SystemColors.WindowText;
+                button.FlatAppearance.BorderSize = 1;
+            }
             _body.Controls.Add(button);
             return button;
         }
@@ -231,7 +237,7 @@ namespace HacKey
             var combo = new ComboBox
             {
                 DropDownStyle = ComboBoxStyle.DropDownList, Font = Px(13), AccessibleName = title, FlatStyle = FlatStyle.Flat,
-                BackColor = _dark ? Color.FromArgb(62, 62, 62) : Color.White, ForeColor = _text,
+                BackColor = SystemInformation.HighContrast ? SystemColors.Window : _dark ? Color.FromArgb(62, 62, 62) : Color.White, ForeColor = _text,
                 Bounds = new Rectangle(S(174), _y - S(2), S(158), S(26)),
             };
             foreach (var value in values) combo.Items.Add(name(value));

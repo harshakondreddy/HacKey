@@ -171,7 +171,7 @@ namespace HacKey
             var bounds = Native.Bounds(window);
             var screens = Screen.AllScreens.Select(s => new Rect(s.Bounds.X, s.Bounds.Y, s.Bounds.Width, s.Bounds.Height)).ToList();
             var kept = new List<Target>();
-            int texts = 0;
+            int texts = 0, rows = 0;
             var watch = Stopwatch.StartNew();
             foreach (var f in Query(window, _clickable))
             {
@@ -188,6 +188,9 @@ namespace HacKey
                 if (!Uncovered(frame, window)) continue;
                 var role = RoleOf(f);
                 if (role == "MenuItem" && ParentType(t.Element) == MenuBar) role = "MenuBarItem";
+                // A drop-down reports its chosen value as a list item inside it: the box already has a badge.
+                // Looking up a parent is a call into the other program, so only for the first few rows.
+                if (role == "Row" && rows++ < 30 && ParentType(t.Element) == ComboBox) continue;
                 if (keepRole != null && !keepRole(role)) continue;
                 var title = t.Spot.Title;
                 if (title.Length == 0 && texts < 30)

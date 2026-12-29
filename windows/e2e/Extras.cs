@@ -117,6 +117,7 @@ namespace HacKey.E2E
                 // Where everything is, to check badge placement against the screenshot.
                 foreach (var line in ReadLog().Split('\n').Where(l => l.Contains("target\t") && !l.Contains("TaskbarItem"))) Say("    T " + line.Substring(line.IndexOf("target\t") + 7).TrimEnd());
                 Shot("settings-app");
+                Expect(!seen.Any(s => s.Role == "Row" && s.Title.Contains("(Recommended)")), "a drop-down's value has its own badge");
                 Expect(seen.Count(s => s.Role != "TaskbarItem") >= 8, "too few: " + string.Join(", ", seen.Select(s => s.Title)));
                 Sys.Press(Esc);
                 CloseFront();

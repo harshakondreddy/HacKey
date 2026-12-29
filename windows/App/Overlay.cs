@@ -26,6 +26,9 @@ namespace HacKey
         {
             var placed = new List<Rect>();
             float size = font.Size;
+            // A badge that has to move must not end up over a menu name.
+            var menus = badges.Where(b => b.Role == "MenuBarItem")
+                .Select(b => new Rect(b.Frame.X - screen.X, b.Frame.Y - screen.Y, b.Frame.Width, b.Frame.Height)).ToList();
             foreach (var badge in badges)
             {
                 var text = g.MeasureString(badge.Label.ToUpperInvariant(), font, PointF.Empty, StringFormat.GenericTypographic);
@@ -37,7 +40,7 @@ namespace HacKey
                 else if (badge.Role == "TaskbarItem") anchor = new Core.Point(local.MidX, local.Y + height / 3);
                 else anchor = Geometry.BadgeAnchor(local, width, height, scale);
                 var rect = Geometry.BadgeRect(anchor, width, height, screen.Width, screen.Height);
-                placed.Add(Geometry.StepAside(rect, placed, screen.Width, screen.Height));
+                placed.Add(Geometry.StepAside(rect, placed, screen.Width, screen.Height, menus));
             }
             return placed;
         }

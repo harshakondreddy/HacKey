@@ -12,6 +12,10 @@ same, what differs and how each point is tested.
 
 Nothing else to install and no permission to grant.
 
+Or install it for your user (Start menu entry, listed under Installed apps, no administrator rights):
+**Install on this PC** in the panel, or `HacKey.exe --install`. Remove it from Windows Settings; your
+settings are kept.
+
 ## Keys
 
 | Keys | Does |

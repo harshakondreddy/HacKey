@@ -9,9 +9,9 @@ The feature-by-feature table with proofs is in [SPEC.md](SPEC.md#2-expectations-
 
 | Gap | Mac | Windows | State |
 |---|---|---|---|
-| Caps Lock turns the arrow keys on and off (requested, HANDOFF "Open items") | missing | missing | building |
-| High-contrast themes | follows system colours | badges and panel ignore them | building |
-| Install / uninstall | drag to Applications | run from any folder only | building |
+| Caps Lock turns the arrow keys on and off (requested, HANDOFF "Open items") | **missing** | built | U: CapsLockCanSwitch... · E: Caps Lock switches the arrow keys |
+| High-contrast themes | badges do not use system colours | built | E: high contrast (labels, panel) |
+| Install / uninstall | drag to Applications | built (per user) | E: install; uninstall while running |
 | Physical second monitor, Notion, Office, Teams | not verified | not verified | PC |
 
 ## Mac bug history, checked against Windows
@@ -38,3 +38,8 @@ A fixed Mac bug is a use case. Numbers are docs/BUGS.md.
 | 50, 56 | Full-screen apps | E: a full-screen window |
 | 51 | Panel readable in both themes | E: panel screenshots |
 | 5, 24, 12, 25, 43 | macOS permission and build specifics | not applicable |
+
+## Found on Windows, check on the Mac
+
+Holding a key while the labels open made its release disappear, leaving it stuck down in the app
+(found by the randomized test). Fixed on Windows. The Mac event tap follows the same pattern; not verified there.
