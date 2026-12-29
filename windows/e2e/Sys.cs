@@ -1,0 +1,103 @@
+using System;
+using System.Drawing;
+using System.Drawing.Imaging;
+using System.IO;
+using System.Runtime.InteropServices;
+using System.Text;
+using System.Threading;
+
+namespace HacKey.E2E
+{
+    /// <summary>Real keyboard and mouse input, as a person's would arrive.</summary>
+    internal static class Sys
+    {
+        [StructLayout(LayoutKind.Sequential)] private struct MOUSE { public int dx, dy, data; public uint flags, time; public IntPtr extra; }
+        [StructLayout(LayoutKind.Sequential)] private struct KEY { public ushort vk, scan; public uint flags, time; public IntPtr extra; }
+        [StructLayout(LayoutKind.Explicit)] private struct UNION { [FieldOffset(0)] public MOUSE mouse; [FieldOffset(0)] public KEY key; }
+        [StructLayout(LayoutKind.Sequential)] private struct INPUT { public uint type; public UNION u; }
+
+        [DllImport("user32.dll")] private static extern uint SendInput(uint n, INPUT[] inputs, int size);
+        [DllImport("user32.dll")] private static extern uint MapVirtualKey(uint code, uint type);
+        [DllImport("user32.dll")] public static extern short GetAsyncKeyState(int vk);
+        [DllImport("user32.dll")] public static extern short GetKeyState(int vk);
+        [DllImport("user32.dll")] public static extern bool SetCursorPos(int x, int y);
+        [DllImport("user32.dll")] public static extern IntPtr GetForegroundWindow();
+        [DllImport("user32.dll")] public static extern bool SetForegroundWindow(IntPtr window);
+        [DllImport("user32.dll", CharSet = CharSet.Unicode)] private static extern int GetClassName(IntPtr window, StringBuilder text, int max);
+        [DllImport("user32.dll", CharSet = CharSet.Unicode)] private static extern int GetWindowText(IntPtr window, StringBuilder text, int max);
+        [DllImport("user32.dll", CharSet = CharSet.Unicode)] public static extern IntPtr FindWindow(string cls, string title);
+        [DllImport("user32.dll")] public static extern bool IsWindowVisible(IntPtr window);
+        [DllImport("user32.dll")] public static extern bool PostMessage(IntPtr window, uint message, IntPtr w, IntPtr l);
+        [StructLayout(LayoutKind.Sequential)] private struct GUITHREADINFO { public int size, flags; public IntPtr a, b, c, d, e, f; public int l, t, r, bottom; }
+        [DllImport("user32.dll")] private static extern bool GetGUIThreadInfo(int thread, ref GUITHREADINFO info);
+
+        public static string ForegroundTitle { get { var s = new StringBuilder(512); GetWindowText(GetForegroundWindow(), s, 512); return s.ToString(); } }
+        public static string ForegroundClass { get { var s = new StringBuilder(256); GetClassName(GetForegroundWindow(), s, 256); return s.ToString(); } }
+
+        /// <summary>The app in front has its menu bar or a menu active.</summary>
+        public static bool InMenuMode
+        {
+            get
+            {
+                var info = new GUITHREADINFO { size = Marshal.SizeOf(typeof(GUITHREADINFO)) };
+                return GetGUIThreadInfo(0, ref info) && (info.flags & 0x4) != 0;
+            }
+        }
+
+        private static void Send(INPUT input)
+        {
+            if (SendInput(1, new[] { input }, Marshal.SizeOf(typeof(INPUT))) != 1) throw new Exception("SendInput failed " + Marshal.GetLastWin32Error());
+            Thread.Sleep(15);
+        }
+
+        public static void Down(int vk) { Key(vk, true); }
+        public static void Up(int vk) { Key(vk, false); }
+
+        private static void Key(int vk, bool down)
+        {
+            uint flags = (down ? 0u : 2u) | (HacKey.Core.Vk.IsExtended(vk) ? 1u : 0u);
+            Send(new INPUT { type = 1, u = new UNION { key = new KEY { vk = (ushort)vk, scan = (ushort)MapVirtualKey((uint)vk, 0), flags = flags } } });
+        }
+
+        /// <summary>Holds the first keys, taps the last, releases in reverse.</summary>
+        public static void Press(params int[] keys)
+        {
+            foreach (var k in keys) Down(k);
+            for (int i = keys.Length - 1; i >= 0; i--) Up(keys[i]);
+            Thread.Sleep(60);
+        }
+
+        public static void Type(string text)
+        {
+            foreach (var c in text)
+                Press(c == ' ' ? 0x20 : (int)char.ToUpperInvariant(c));
+        }
+
+        public static void Click(int x, int y)
+        {
+            SetCursorPos(x, y);
+            Thread.Sleep(50);
+            Send(new INPUT { type = 0, u = new UNION { mouse = new MOUSE { flags = 2 } } });
+            Send(new INPUT { type = 0, u = new UNION { mouse = new MOUSE { flags = 4 } } });
+            Thread.Sleep(100);
+        }
+
+        public static void ReleaseModifiers()
+        {
+            foreach (var vk in new[] { 0xA0, 0xA1, 0xA2, 0xA3, 0xA4, 0xA5, 0x5B, 0x5C })
+                if ((GetAsyncKeyState(vk) & 0x8000) != 0) Up(vk);
+        }
+
+        public static void Screenshot(string path)
+        {
+            var bounds = System.Windows.Forms.Screen.PrimaryScreen.Bounds;
+            using (var bitmap = new Bitmap(bounds.Width, bounds.Height, PixelFormat.Format24bppRgb))
+            {
+                using (var g = Graphics.FromImage(bitmap))
+                    // CaptureBlt: without it the layered label window is not in the picture.
+                    g.CopyFromScreen(0, 0, 0, 0, bounds.Size, CopyPixelOperation.SourceCopy | CopyPixelOperation.CaptureBlt);
+                bitmap.Save(path, ImageFormat.Png);
+            }
+        }
+    }
+}

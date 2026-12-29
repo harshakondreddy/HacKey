@@ -1,0 +1,68 @@
+name: Windows
+
+# Builds and tests the Windows app on real Windows runners.
+on:
+  push:
+    branches: ['**']
+    paths: ['windows/**', '.github/workflows/windows.yml']
+  pull_request:
+    paths: ['windows/**', '.github/workflows/windows.yml']
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: windows-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  test:
+    name: ${{ matrix.os }}
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [windows-latest, windows-11-arm]
+    defaults:
+      run:
+        shell: pwsh
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: 10.0.x
+      - name: Unit tests
+        run: dotnet test windows/tests
+      - name: Build
+        run: |
+          dotnet build windows/App -c Release
+          dotnet build windows/e2e -c Release
+      - name: End-to-end tests (the real exe, real keystrokes)
+        timeout-minutes: 20
+        run: |
+          .\windows\e2e\bin\Release\net48\HacKeyE2E.exe windows\App\bin\Release\net48\HacKey.exe e2e-out all
+      - name: Update test
+        if: ${{ !cancelled() }}
+        timeout-minutes: 5
+        run: |
+          dotnet build windows/App -c Debug -o "$env:RUNNER_TEMP\old"
+          dotnet build windows/App -c Debug -p:Version=9.9.9 -o "$env:RUNNER_TEMP\new"
+          .\windows\e2e\bin\Release\net48\HacKeyE2E.exe "$env:RUNNER_TEMP\old\HacKey.exe" update-out update "$env:RUNNER_TEMP\new\HacKey.exe"
+      - name: Screenshots in the log
+        if: ${{ !cancelled() }}
+        run: |
+          Get-ChildItem e2e-out, update-out -Filter *.png -ErrorAction SilentlyContinue | ForEach-Object {
+            "SHOT-BEGIN $($_.BaseName)"
+            [Convert]::ToBase64String([IO.File]::ReadAllBytes($_.FullName))
+            "SHOT-END"
+          }
+      - uses: actions/upload-artifact@v4
+        if: ${{ !cancelled() }}
+        with:
+          name: hackey-windows-${{ matrix.os }}
+          path: |
+            windows/App/bin/Release/net48/HacKey.exe
+            e2e-out/*.png
+            e2e-out/*.txt
+            e2e-out/*.log
