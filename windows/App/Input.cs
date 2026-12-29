@@ -134,6 +134,7 @@ namespace HacKey
             // A Ctrl-click presses Ctrl itself even if it looks held: the user may let go before the click arrives.
             var holding = held().Where(vk => !command || Vk.ModifierOf(vk) != Mods.Ctrl).ToList();
             var prefix = Lift(command ? Mods.Ctrl : Mods.None, holding, out lifted, out added);
+            Log.Line("input " + kind + ": lift [" + string.Join(",", lifted) + "] add [" + string.Join(",", added) + "]");
             MoveMouse(x, y);
             // Web apps ignore a right-click that arrives in the same instant as the pointer.
             Thread.Sleep(kind == ClickKind.Right ? 60 : 15);

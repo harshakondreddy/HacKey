@@ -49,7 +49,7 @@ namespace HacKey
             {
                 CharOf = CharOf,
                 CanActivate = CanActivate,
-                AppIgnored = () => Ignored(ProgramOf(Native.GetForegroundWindow())),
+                AppIgnored = () => Ignored(Native.ProgramOf(Native.GetForegroundWindow())),
                 StillDown = vk => (Native.GetAsyncKeyState(vk) & 0x8000) != 0,
             };
             _ui.CreateControl();
@@ -119,7 +119,12 @@ namespace HacKey
                     {
                         int message = wParam.ToInt32();
                         bool down = message == 0x100 || message == 0x104;
-                        if (Handle(key.vkCode, key.scanCode, down)) return new IntPtr(1);
+                        // Windows gives up on a slow hook and lets the key through: leave a trace if it gets close.
+                        int waited = unchecked(Environment.TickCount - key.time);
+                        var watch = Stopwatch.StartNew();
+                        var swallow = Handle(key.vkCode, key.scanCode, down);
+                        if (waited > 100 || watch.ElapsedMilliseconds > 100) Log.Line("slow key " + key.vkCode + ": waited " + waited + "ms, took " + watch.ElapsedMilliseconds + "ms");
+                        if (swallow) return new IntPtr(1);
                     }
                 }
                 catch (Exception error) { Log.Line("keyboard: " + error); }
@@ -181,7 +186,7 @@ namespace HacKey
             int process = Native.ProcessOf(window);
             if (process != _own && !Scanner.IsShell(window))
             {
-                var name = ProgramOf(window);
+                var name = Native.ProgramOf(window);
                 if (name.Length > 0) LastApp = name;
             }
             if (_session.Mode == Mode.Idle || process == _modeProcess) return;
@@ -191,16 +196,6 @@ namespace HacKey
             else Apply(_session.Follow());
         }
 
-        public static string ProgramOf(IntPtr window)
-        {
-            try
-            {
-                using (var process = Process.GetProcessById(Native.ProcessOf(window))) return process.ProcessName.ToLowerInvariant();
-            }
-            catch (ArgumentException) { return ""; }
-            catch (InvalidOperationException) { return ""; }
-        }
-
         private bool Ignored(string program) { return Settings.IgnoredApps.Contains(program); }
 
         private bool CanActivate()
@@ -208,7 +203,7 @@ namespace HacKey
             var window = Native.GetForegroundWindow();
             // Our own panel would scan itself and swallow what is typed into it.
             if (window != IntPtr.Zero && Native.ProcessOf(window) == _own) return false;
-            return !Ignored(ProgramOf(window));
+            return !Ignored(Native.ProgramOf(window));
         }
 
         private string CharOf(int vk)
@@ -418,7 +413,9 @@ namespace HacKey
             var badges = _session.Visible.Where(i => i < _targets.Count)
                 .Select(i => new Badge { Label = _targets[i].Label, Role = _targets[i].Spot.Role, Frame = _targets[i].Spot.Frame, Focused = i == focused })
                 .ToList();
+            var watch = Stopwatch.StartNew();
             _overlay.Show(badges, _session.Query, DarkTheme, Settings.LabelSize.FontSize());
+            if (watch.ElapsedMilliseconds > 100) Log.Line("slow draw: " + watch.ElapsedMilliseconds + "ms for " + badges.Count + " badges");
         }
 
         public void Dispose()

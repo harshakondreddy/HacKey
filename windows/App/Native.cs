@@ -80,6 +80,22 @@ namespace HacKey
             return name.ToString();
         }
 
+        [DllImport("kernel32.dll")] private static extern IntPtr OpenProcess(int access, bool inherit, int id);
+        [DllImport("kernel32.dll")] private static extern bool CloseHandle(IntPtr handle);
+        [DllImport("kernel32.dll", CharSet = CharSet.Unicode)] private static extern bool QueryFullProcessImageName(IntPtr process, int flags, System.Text.StringBuilder name, ref int size);
+
+        /// <summary>Program name without ".exe", lower case. Cheap enough to ask from inside the keyboard hook.</summary>
+        public static string ProgramOf(IntPtr window)
+        {
+            var process = OpenProcess(0x1000, false, ProcessOf(window));
+            if (process == IntPtr.Zero) return "";
+            var name = new System.Text.StringBuilder(1024);
+            int size = name.Capacity;
+            var found = QueryFullProcessImageName(process, 0, name, ref size);
+            CloseHandle(process);
+            return found ? System.IO.Path.GetFileNameWithoutExtension(name.ToString()).ToLowerInvariant() : "";
+        }
+
         public static int ProcessOf(IntPtr window)
         {
             int id;

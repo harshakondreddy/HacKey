@@ -198,7 +198,7 @@ namespace HacKey
                     var watch = Stopwatch.StartNew();
                     int windows;
                     var targets = scanner.Scan(676, false, out windows);
-                    lines.Add("front: " + Controller.ProgramOf(Native.GetForegroundWindow()) + " " + Native.ClassOf(Native.GetForegroundWindow()));
+                    lines.Add("front: " + Native.ProgramOf(Native.GetForegroundWindow()) + " " + Native.ClassOf(Native.GetForegroundWindow()));
                     lines.AddRange(targets.Select(t => t.Label + "\t" + t.Spot.Role + "\t'" + t.Spot.Title + "'\t[" + t.Spot.Frame + "]"));
                     lines.Add(targets.Count + " targets, " + windows + " windows, " + watch.ElapsedMilliseconds + "ms");
                 }

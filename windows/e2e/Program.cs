@@ -22,6 +22,7 @@ namespace HacKey.E2E
         private static string _exe, _out, _settings, _log;
         private static Process _hackey;
         private static Fixture _fixture;
+        private static string _seenInPanel;
         private static int _passed, _failed;
         private static readonly StringBuilder Report = new StringBuilder();
 
@@ -496,14 +497,17 @@ namespace HacKey.E2E
         private static AutomationElement PanelElement(string name)
         {
             AutomationElement found = null;
-            WaitFor(() =>
+            try { WaitFor(() =>
             {
                 var window = Sys.FindWindow(null, "HacKey");
                 if (window == IntPtr.Zero || !Sys.IsWindowVisible(window)) return false;
                 var all = AutomationElement.FromHandle(window).FindAll(TreeScope.Descendants, new PropertyCondition(AutomationElement.NameProperty, name));
                 found = all.Cast<AutomationElement>().FirstOrDefault(e => e.Current.ControlType != ControlType.Text);
+                if (found == null) _seenInPanel = string.Join(" | ", AutomationElement.FromHandle(window).FindAll(TreeScope.Descendants, Condition.TrueCondition)
+                    .Cast<AutomationElement>().Select(e => e.Current.ControlType.ProgrammaticName.Replace("ControlType.", "") + ":" + e.Current.Name));
                 return found != null;
-            }, 8000, "no '" + name + "' control in the panel");
+            }, 8000, ""); }
+            catch (Exception) { throw new Exception("no '" + name + "' control in the panel; it has " + _seenInPanel); }
             return found;
         }
 
@@ -550,18 +554,18 @@ namespace HacKey.E2E
             }, false);
             Check("recording a shortcut, refusing a system one, resetting", () =>
             {
-                Use("Shortcut: Ctrl+Shift+K");
+                Use("Ctrl+Shift+K");
                 Sys.Press(Ctrl, Shift, 'U');
                 WaitFor(() => Saved().ClickPrimary.Code == 'U', 3000, "not recorded");
                 Thread.Sleep(500);
-                Use("Shortcut: Ctrl+Shift+U");
+                Use("Ctrl+Shift+U");
                 Sys.Press(Ctrl, 'C');
                 Thread.Sleep(600);
                 Expect(Saved().ClickPrimary.Code == 'U', "a system shortcut was accepted");
                 Shot("panel-refused");
                 Sys.Press(Esc);
                 Thread.Sleep(600);
-                Use("Reset Shortcut");
+                Use("\u21BA");
                 WaitFor(() => Saved().ClickPrimary.Code == 'K', 3000, "not reset");
             }, false);
             Check("Open at login is set and removed", () =>

@@ -174,7 +174,7 @@ namespace HacKey
             var label = AddLabel(title, Px(14), _text, 24, 250, _card);
             var box = new Switch
             {
-                Checked = on, AccessibleName = title, BackColor = _card, ForeColor = _text,
+                Checked = on, Text = title, AccessibleName = title, BackColor = _card, ForeColor = _text,
                 Track = _dark ? Color.FromArgb(110, 110, 110) : Color.FromArgb(160, 160, 160), Accent = _accent,
                 Bounds = new Rectangle(S(292), _y, S(40), S(20)),
             };
