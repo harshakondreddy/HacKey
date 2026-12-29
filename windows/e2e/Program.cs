@@ -101,7 +101,8 @@ namespace HacKey.E2E
         /// </summary>
         private static void CloseStrays()
         {
-            if (Environment.GetEnvironmentVariable("GITHUB_ACTIONS") != "true" || Process.GetProcessesByName("wsl").Length == 0) return;
+            if (Environment.GetEnvironmentVariable("GITHUB_ACTIONS") != "true"
+                || System.Runtime.InteropServices.RuntimeInformation.OSArchitecture != System.Runtime.InteropServices.Architecture.Arm64) return;
             foreach (var name in new[] { "wsl", "WindowsTerminal" })
                 foreach (var stray in Process.GetProcessesByName(name))
                 {
