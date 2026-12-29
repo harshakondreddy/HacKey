@@ -72,6 +72,24 @@ namespace HacKey
             _rehook.Tick += (s, e) => { if (_session.Mode == Mode.Idle && _router.Modifiers == Mods.None) InstallHooks(); };
             _rehook.Start();
             _scanner.WarmUp();
+            if (Log.Path != null) WatchForStalls();
+        }
+
+        /// <summary>With --log only: note when the hook's thread stops answering.</summary>
+        private void WatchForStalls()
+        {
+            new Thread(() =>
+            {
+                var answered = new AutoResetEvent(false);
+                while (true)
+                {
+                    var watch = Stopwatch.StartNew();
+                    _ui.BeginInvoke((Action)(() => answered.Set()));
+                    answered.WaitOne();
+                    if (watch.ElapsedMilliseconds > 500) Log.Line("stalled " + watch.ElapsedMilliseconds + "ms");
+                    Thread.Sleep(200);
+                }
+            }) { IsBackground = true }.Start();
         }
 
         private void OnSessionSwitch(object sender, SessionSwitchEventArgs e) { Guard(Recover); }
@@ -439,9 +457,7 @@ namespace HacKey
             var badges = _session.Visible.Where(i => i < _targets.Count)
                 .Select(i => new Badge { Label = _targets[i].Label, Role = _targets[i].Spot.Role, Frame = _targets[i].Spot.Frame, Focused = i == focused })
                 .ToList();
-            var watch = Stopwatch.StartNew();
             _overlay.Show(badges, _session.Query, DarkTheme, Settings.LabelSize.FontSize());
-            if (watch.ElapsedMilliseconds > 100) Log.Line("slow draw: " + watch.ElapsedMilliseconds + "ms for " + badges.Count + " badges");
         }
 
         public void Dispose()

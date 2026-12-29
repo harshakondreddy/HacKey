@@ -5,6 +5,7 @@ using System.Drawing.Drawing2D;
 using System.Drawing.Imaging;
 using System.Drawing.Text;
 using System.Linq;
+using System.Threading;
 using System.Windows.Forms;
 using HacKey.Core;
 using Rect = HacKey.Core.Rect;
@@ -163,12 +164,53 @@ namespace HacKey
         }
     }
 
+    /// <summary>
+    /// Draws on a thread of its own. The keyboard hook's thread must never wait for drawing: Windows lets keys
+    /// past a hook that is slow to answer, and may silently drop it.
+    /// </summary>
     internal sealed class Overlay
     {
         private readonly List<OverlayWindow> _windows = new List<OverlayWindow>();
+        private Control _thread;
+        private volatile int _latest;
+
+        public Overlay()
+        {
+            var ready = new ManualResetEvent(false);
+            var thread = new Thread(() =>
+            {
+                _thread = new Control();
+                var handle = _thread.Handle;
+                ready.Set();
+                Application.Run();
+            }) { IsBackground = true, Name = "overlay" };
+            thread.SetApartmentState(ApartmentState.STA);
+            thread.Start();
+            ready.WaitOne();
+        }
+
+        /// <summary>Only the newest request is drawn: typing fast must not queue up pictures nobody will see.</summary>
+        private void Post(Action draw)
+        {
+            int mine = ++_latest;
+            _thread.BeginInvoke((Action)(() =>
+            {
+                if (mine != _latest) return;
+                try { draw(); }
+                catch (Exception error) { Log.Line("overlay: " + error); }
+            }));
+        }
 
         public void Show(IList<Badge> badges, string query, bool darkTheme, float fontSize)
         {
+            Post(() => Draw(badges, query, darkTheme, fontSize));
+        }
+
+        public void Hide() { Post(() => { foreach (var window in _windows) window.Hide(); }); }
+
+        private void Draw(IList<Badge> badges, string query, bool darkTheme, float fontSize)
+        {
+            var watch = System.Diagnostics.Stopwatch.StartNew();
             var screens = Screen.AllScreens;
             while (_windows.Count < screens.Length) _windows.Add(new OverlayWindow());
             // The typed text is shown once, on the screen being worked on.
@@ -187,6 +229,7 @@ namespace HacKey
                 if (mine.Count == 0 && text.Length == 0) { _windows[i].Hide(); continue; }
                 Render(_windows[i], b, screen, mine, text, darkTheme, fontSize);
             }
+            if (watch.ElapsedMilliseconds > 100) Log.Line("slow draw: " + watch.ElapsedMilliseconds + "ms for " + badges.Count + " badges");
         }
 
         private static void Render(OverlayWindow window, Rectangle b, Rect screen, IList<Badge> badges, string query, bool darkTheme, float fontSize)
@@ -236,7 +279,5 @@ namespace HacKey
                 }
             }
         }
-
-        public void Hide() { foreach (var window in _windows) window.Hide(); }
     }
 }
