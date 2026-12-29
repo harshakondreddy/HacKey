@@ -141,7 +141,13 @@ namespace HacKey.E2E
         private static void Stop()
         {
             if (_hackey == null) return;
-            if (!_hackey.HasExited) { _hackey.Kill(); _hackey.WaitForExit(5000); }
+            if (!_hackey.HasExited)
+            {
+                // Asked to quit, it takes its tray icon with it; a killed copy leaves a dead one behind.
+                EventWaitHandle quit;
+                if (EventWaitHandle.TryOpenExisting(@"Local\HacKey.quit", out quit)) using (quit) quit.Set();
+                if (!_hackey.WaitForExit(3000)) { Say("    (had to kill HacKey)"); _hackey.Kill(); _hackey.WaitForExit(5000); }
+            }
             _hackey = null;
         }
 
