@@ -172,7 +172,11 @@ namespace HacKey
                         _router.PointerUsed();
                         bool button = message == 0x201 || message == 0x204 || message == 0x207 || message == 0x20B;
                         // A click of the user's own ends the mode.
-                        if (button && _session.Mode != Mode.Idle) Cancel();
+                        if (button && _session.Mode != Mode.Idle)
+                        {
+                            Log.Line("left: mouse button");
+                            Cancel();
+                        }
                     }
                 }
                 catch (Exception error) { Log.Line("mouse: " + error); }
@@ -192,7 +196,11 @@ namespace HacKey
             if (_session.Mode == Mode.Idle || process == _modeProcess) return;
             _modeProcess = process;
             // Not into HacKey itself or an app it is turned off in.
-            if (!CanActivate()) Cancel();
+            if (!CanActivate())
+            {
+                Log.Line("left: " + Native.ProgramOf(window) + " came to the front");
+                Cancel();
+            }
             else Apply(_session.Follow());
         }
 

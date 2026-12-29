@@ -71,7 +71,7 @@ namespace HacKey
 
         public void Toggle()
         {
-            if (Visible) { HidePanel(); return; }
+            if (Visible) { HidePanel("toggled"); return; }
             var cursor = Cursor.Position;
             var area = Screen.FromPoint(cursor).WorkingArea;
             _scale = Native.ScaleAt(cursor.X, cursor.Y);
@@ -81,10 +81,12 @@ namespace HacKey
             Show();
             Native.SetForegroundWindow(Handle);
             Activate();
+            Log.Line("panel shown at " + Bounds + ", in front: " + (Native.GetForegroundWindow() == Handle));
         }
 
-        public void HidePanel()
+        public void HidePanel(string why)
         {
+            Log.Line("panel hidden: " + why);
             // A half-finished shortcut capture must not outlive the panel.
             _controller.Router.StartRecording(null);
             Hide();
@@ -93,18 +95,18 @@ namespace HacKey
         protected override void OnDeactivate(EventArgs e)
         {
             base.OnDeactivate(e);
-            if (!_prompting && Visible) HidePanel();
+            if (!_prompting && Visible) HidePanel("lost focus to " + Native.ProgramOf(Native.GetForegroundWindow()));
         }
 
         protected override void OnKeyDown(KeyEventArgs e)
         {
             base.OnKeyDown(e);
-            if (e.KeyCode == Keys.Escape) HidePanel();
+            if (e.KeyCode == Keys.Escape) HidePanel("Esc");
         }
 
         protected override void OnFormClosing(FormClosingEventArgs e)
         {
-            if (e.CloseReason == CloseReason.UserClosing) { e.Cancel = true; HidePanel(); }
+            if (e.CloseReason == CloseReason.UserClosing) { e.Cancel = true; HidePanel("closed"); }
             base.OnFormClosing(e);
         }
 
@@ -337,7 +339,7 @@ namespace HacKey
             _y += status.PreferredHeight + S(8);
             var version = AddLabel("Version " + Program.Version, Px(12), _faint, 20, 140, _back);
             var update = NewButton("Check for Updates", 182, 162, _back);
-            update.Click += (s, e) => Deferred(() => { HidePanel(); CheckForUpdates(); });
+            update.Click += (s, e) => Deferred(() => { HidePanel("checking for updates"); CheckForUpdates(); });
             _y += S(36);
             var restore = NewButton("Restore defaults", 12, 162, _back);
             restore.Click += (s, e) => Deferred(() => Change(x =>

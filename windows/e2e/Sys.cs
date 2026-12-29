@@ -36,6 +36,8 @@ namespace HacKey.E2E
         [DllImport("gdi32.dll")] private static extern bool BitBlt(IntPtr to, int x, int y, int w, int h, IntPtr from, int sx, int sy, int operation);
         [DllImport("user32.dll")] public static extern int GetWindowThreadProcessId(IntPtr window, out int process);
 
+        [DllImport("user32.dll")] public static extern bool ShowWindow(IntPtr window, int command);
+
         public static string ForegroundTitle { get { var s = new StringBuilder(512); GetWindowText(GetForegroundWindow(), s, 512); return s.ToString(); } }
         public static string ForegroundClass { get { var s = new StringBuilder(256); GetClassName(GetForegroundWindow(), s, 256); return s.ToString(); } }
 

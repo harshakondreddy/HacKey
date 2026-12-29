@@ -131,7 +131,9 @@ namespace HacKey
         {
             List<int> lifted, added;
             var command = kind == ClickKind.Command;
-            // A Ctrl-click presses Ctrl itself even if it looks held: the user may let go before the click arrives.
+            // Ctrl+Enter: let the user's Ctrl come up first, so its release cannot land in the middle of the click.
+            for (int waited = 0; command && waited < 500 && held().Any(vk => Vk.ModifierOf(vk) == Mods.Ctrl); waited += 10) Thread.Sleep(10);
+            // A Ctrl-click then presses Ctrl itself, whatever is still held.
             var holding = held().Where(vk => !command || Vk.ModifierOf(vk) != Mods.Ctrl).ToList();
             var prefix = Lift(command ? Mods.Ctrl : Mods.None, holding, out lifted, out added);
             Log.Line("input " + kind + ": lift [" + string.Join(",", lifted) + "] add [" + string.Join(",", added) + "]");

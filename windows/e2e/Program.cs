@@ -185,10 +185,22 @@ namespace HacKey.E2E
             Sys.ReleaseModifiers();
             Sys.Press(Esc);
             var handle = _fixture.On(() => _fixture.Handle);
-            _fixture.Do(() => { _fixture.TopMost = true; _fixture.TopMost = false; _fixture.Activate(); });
-            Sys.SetForegroundWindow(handle);
-            var r = _fixture.On(() => _fixture.Bounds);
-            Sys.Click(r.X + 300, r.Y + 10);
+            for (int attempt = 0; attempt < 3; attempt++)
+            {
+                // Hosted runners have windows of their own that pop up: get them out of the way. CI only.
+                var other = Sys.GetForegroundWindow();
+                if (other != handle && Environment.GetEnvironmentVariable("GITHUB_ACTIONS") == "true" && Sys.ForegroundTitle.Length > 0)
+                {
+                    Say("  (minimising '" + Sys.ForegroundTitle + "')");
+                    Sys.ShowWindow(other, 6);
+                }
+                _fixture.Do(() => { _fixture.TopMost = true; _fixture.TopMost = false; _fixture.Activate(); });
+                Sys.SetForegroundWindow(handle);
+                var r = _fixture.On(() => _fixture.Bounds);
+                Sys.Click(r.X + 300, r.Y + 10);
+                if (Sys.GetForegroundWindow() == handle) break;
+                Thread.Sleep(1000);
+            }
             _fixture.Do(() => { _fixture.Notes.Clear(); _fixture.ActiveControl = null; });
             WaitFor(() => Sys.GetForegroundWindow() == handle, 5000, "the fixture is not in front: " + Sys.ForegroundTitle);
             Thread.Sleep(200);
@@ -507,7 +519,12 @@ namespace HacKey.E2E
                     .Cast<AutomationElement>().Select(e => e.Current.ControlType.ProgrammaticName.Replace("ControlType.", "") + ":" + e.Current.Name));
                 return found != null;
             }, 8000, ""); }
-            catch (Exception) { throw new Exception("no '" + name + "' control in the panel; it has " + _seenInPanel); }
+            catch (Exception)
+            {
+                var window = Sys.FindWindow(null, "HacKey");
+                throw new Exception("no '" + name + "' control in the panel; window " + window + ", visible " + Sys.IsWindowVisible(window)
+                    + ", in front '" + Sys.ForegroundTitle + "', it has " + _seenInPanel);
+            }
             return found;
         }
 
