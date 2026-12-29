@@ -35,6 +35,8 @@ namespace HacKey
         private Native.HookProc _keyboardProc, _mouseProc;
         private Native.WinEventProc _winEventProc;
         private readonly Timer _rehook = new Timer { Interval = 60000 };
+        private readonly Timer _deaf = new Timer { Interval = 500 };
+        private int _heard = Environment.TickCount, _reinstalled = Environment.TickCount;
 
         public event Action SettingsChanged;
         /// <summary>The last app in front that is not HacKey or the taskbar: for "Turn off in ...".</summary>
@@ -71,6 +73,8 @@ namespace HacKey
             // Windows silently drops a hook that once answered too slowly; put them back now and then.
             _rehook.Tick += (s, e) => { if (_session.Mode == Mode.Idle && _router.Modifiers == Mods.None) InstallHooks(); };
             _rehook.Start();
+            _deaf.Tick += (s, e) => CheckHooksHear();
+            _deaf.Start();
             _scanner.WarmUp();
             if (Log.Path != null) WatchForStalls();
         }
@@ -105,6 +109,20 @@ namespace HacKey
             InstallHooks();
         }
 
+        /// <summary>
+        /// Windows says there was input that neither hook was told about: they have been dropped. Put them back
+        /// at once instead of staying dead until the next routine reinstall.
+        /// </summary>
+        private void CheckHooksHear()
+        {
+            var last = new Native.LASTINPUTINFO { cbSize = Marshal.SizeOf(typeof(Native.LASTINPUTINFO)) };
+            if (!Native.GetLastInputInfo(ref last) || unchecked(last.dwTime - _heard) < 1000) return;
+            if (unchecked(Environment.TickCount - _reinstalled) < 5000) return;
+            Log.Line("hooks heard nothing of the latest input: reinstalling");
+            _reinstalled = Environment.TickCount;
+            InstallHooks();
+        }
+
         private void InstallHooks()
         {
             var module = Native.GetModuleHandle(null);
@@ -127,6 +145,7 @@ namespace HacKey
 
         private IntPtr Keyboard(int code, IntPtr wParam, IntPtr lParam)
         {
+            _heard = Environment.TickCount;
             if (code >= 0)
             {
                 try
@@ -178,6 +197,7 @@ namespace HacKey
 
         private IntPtr Mouse(int code, IntPtr wParam, IntPtr lParam)
         {
+            _heard = Environment.TickCount;
             int message = wParam.ToInt32();
             // Moves are ignored: this hook runs for every one of them.
             if (code >= 0 && message != 0x200)
@@ -463,6 +483,7 @@ namespace HacKey
         public void Dispose()
         {
             _rehook.Stop();
+            _deaf.Stop();
             if (_keyboardHook != IntPtr.Zero) Native.UnhookWindowsHookEx(_keyboardHook);
             if (_mouseHook != IntPtr.Zero) Native.UnhookWindowsHookEx(_mouseHook);
             if (_winEventHook != IntPtr.Zero) Native.UnhookWinEvent(_winEventHook);
