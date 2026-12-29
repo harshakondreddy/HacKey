@@ -31,6 +31,11 @@ namespace HacKey.E2E
         [StructLayout(LayoutKind.Sequential)] private struct GUITHREADINFO { public int size, flags; public IntPtr a, b, c, d, e, f; public int l, t, r, bottom; }
         [DllImport("user32.dll")] private static extern bool GetGUIThreadInfo(int thread, ref GUITHREADINFO info);
 
+        [DllImport("user32.dll")] private static extern IntPtr GetDC(IntPtr window);
+        [DllImport("user32.dll")] private static extern int ReleaseDC(IntPtr window, IntPtr dc);
+        [DllImport("gdi32.dll")] private static extern bool BitBlt(IntPtr to, int x, int y, int w, int h, IntPtr from, int sx, int sy, int operation);
+        [DllImport("user32.dll")] public static extern int GetWindowThreadProcessId(IntPtr window, out int process);
+
         public static string ForegroundTitle { get { var s = new StringBuilder(512); GetWindowText(GetForegroundWindow(), s, 512); return s.ToString(); } }
         public static string ForegroundClass { get { var s = new StringBuilder(256); GetClassName(GetForegroundWindow(), s, 256); return s.ToString(); } }
 
@@ -94,8 +99,14 @@ namespace HacKey.E2E
             using (var bitmap = new Bitmap(bounds.Width, bounds.Height, PixelFormat.Format24bppRgb))
             {
                 using (var g = Graphics.FromImage(bitmap))
-                    // CaptureBlt: without it the layered label window is not in the picture.
-                    g.CopyFromScreen(0, 0, 0, 0, bounds.Size, CopyPixelOperation.SourceCopy | CopyPixelOperation.CaptureBlt);
+                {
+                    var target = g.GetHdc();
+                    var screen = GetDC(IntPtr.Zero);
+                    // SRCCOPY | CAPTUREBLT: without the second the layered label window is not in the picture.
+                    BitBlt(target, 0, 0, bounds.Width, bounds.Height, screen, 0, 0, 0x00CC0020 | 0x40000000);
+                    ReleaseDC(IntPtr.Zero, screen);
+                    g.ReleaseHdc(target);
+                }
                 bitmap.Save(path, ImageFormat.Png);
             }
         }

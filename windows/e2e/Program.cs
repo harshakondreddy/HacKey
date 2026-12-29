@@ -39,6 +39,7 @@ namespace HacKey.E2E
             Say("Windows " + Environment.OSVersion.Version + ", screen " + System.Windows.Forms.Screen.PrimaryScreen.Bounds.Size);
             try
             {
+                ClearTheDesktop();
                 _fixture = Fixture.Start();
                 if (only == "all" || only == "fixture") FixtureTests();
                 if (only == "all" || only == "panel") PanelTests();
@@ -53,6 +54,26 @@ namespace HacKey.E2E
         }
 
         private static void Say(string line) { Console.WriteLine(line); Report.AppendLine(line); }
+
+        /// <summary>Hosted runner images can start with a sign-in prompt over everything. CI only: never on a person's PC.</summary>
+        private static void ClearTheDesktop()
+        {
+            if (Environment.GetEnvironmentVariable("GITHUB_ACTIONS") != "true") return;
+            for (int attempt = 0; attempt < 3; attempt++)
+            {
+                var window = Sys.GetForegroundWindow();
+                if (window == IntPtr.Zero || Sys.ForegroundTitle != "Microsoft account") return;
+                int id;
+                Sys.GetWindowThreadProcessId(window, out id);
+                using (var process = Process.GetProcessById(id))
+                {
+                    Say("closing the runner's '" + Sys.ForegroundTitle + "' window (" + process.ProcessName + ")");
+                    if (attempt == 0) Sys.PostMessage(window, 0x10, IntPtr.Zero, IntPtr.Zero);
+                    else process.Kill();
+                }
+                Thread.Sleep(3000);
+            }
+        }
 
         // ---- running HacKey ----
 
