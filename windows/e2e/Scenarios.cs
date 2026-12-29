@@ -97,7 +97,9 @@ namespace HacKey.E2E
                     var took = watch.ElapsedMilliseconds;
                     Say("    (scan of 300 buttons: " + took + "ms including the key press and settle)");
                     Shot("many");
-                    Expect(seen.Count > 100 && seen.Count <= 160, seen.Count + " labels");
+                    // As on the Mac, the cap of 160 is for the program itself; the taskbar comes on top.
+                    var own = seen.Count(s => s.Role != "TaskbarItem");
+                    Expect(own > 100 && own <= 160, own + " labels in the window, " + seen.Count + " in all");
                     Expect(seen.Select(s => s.Label).Distinct().Count() == seen.Count, "labels repeat");
                     var target = seen.First(s => s.Title == "item 37");
                     Sys.Type(target.Label);

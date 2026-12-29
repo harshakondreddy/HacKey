@@ -159,7 +159,7 @@ namespace HacKey
                         // Windows gives up on a slow hook and lets the key through: leave a trace if it gets close.
                         int waited = unchecked(Environment.TickCount - key.time);
                         var watch = Stopwatch.StartNew();
-                        var swallow = Handle(Vk.Physical(key.vkCode, key.scanCode), key.scanCode, down);
+                        var swallow = Handle(Translate(key.vkCode, key.scanCode, down), key.scanCode, down);
                         if (waited > 100 || watch.ElapsedMilliseconds > 100) Log.Line("slow key " + key.vkCode + ": waited " + waited + "ms, took " + watch.ElapsedMilliseconds + "ms");
                         if (swallow) return new IntPtr(1);
                     }
@@ -167,6 +167,23 @@ namespace HacKey
                 catch (Exception error) { Log.Line("keyboard: " + error); }
             }
             return Native.CallNextHookEx(IntPtr.Zero, code, wParam, lParam);
+        }
+
+        private bool _semicolonDown;
+
+        private int Translate(int vk, int scan, bool down)
+        {
+            // Decided on the press and kept until the release, whatever the modifiers do in between.
+            if (vk == 'M' && scan == 0x27)
+            {
+                if (down && !_semicolonDown)
+                    _semicolonDown = _session.Mode == Mode.Idle && Settings.TypingScrollEnabled
+                        && Vk.IsPhysicalSemicolon(vk, scan, _router.Modifiers, Settings.TypingScrollUp, Settings.TypingScrollDown);
+                bool semicolon = _semicolonDown;
+                if (!down) _semicolonDown = false;
+                return semicolon ? Vk.Semicolon : vk;
+            }
+            return Vk.Physical(vk, scan);
         }
 
         private bool Handle(int vk, int scan, bool down)

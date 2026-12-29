@@ -39,6 +39,16 @@ public class SessionTests
     static void TypeName(Session s, string name = "save as") { foreach (var c in name) s.Handle(Type(c.ToString())); }
 
         [Fact]
+        public void TheFrenchMKeyIsSemicolonOnlyInItsShortcut()
+        {
+            var up = new KeyCombo(Vk.Semicolon, Mods.Alt);
+            Assert.True(Vk.IsPhysicalSemicolon('M', 0x27, Mods.Alt, up));
+            Assert.False(Vk.IsPhysicalSemicolon('M', 0x27, Mods.None, up));
+            Assert.False(Vk.IsPhysicalSemicolon('M', 0x27, Mods.Ctrl, up));
+            Assert.False(Vk.IsPhysicalSemicolon('M', 0x32, Mods.Alt, up)); // M where US has M
+        }
+
+        [Fact]
         public void PunctuationShortcutsFollowThePhysicalKey()
         {
             // German: the key where US has ';' types ö and is reported as OEM_3; "ü" (US '[') as OEM_1.

@@ -35,6 +35,16 @@ namespace HacKey.Core
             }
         }
 
+        /// <summary>
+        /// On French keyboards the key where US has ";" types M. It counts as ";" only when held modifiers make
+        /// it one of the given shortcuts, so M stays M everywhere else.
+        /// </summary>
+        public static bool IsPhysicalSemicolon(int vk, int scan, Mods held, params KeyCombo[] shortcuts)
+        {
+            return vk == 'M' && scan == 0x27 && held != Mods.None
+                && shortcuts.Any(s => s.Code == Semicolon && s.Modifiers == held);
+        }
+
         public const int Back = 0x08, Tab = 0x09, Return = 0x0D, Pause = 0x13, CapsLock = 0x14, Escape = 0x1B, Space = 0x20;
         public const int PageUp = 0x21, PageDown = 0x22, End = 0x23, Home = 0x24;
         public const int Left = 0x25, Up = 0x26, Right = 0x27, Down = 0x28, Delete = 0x2E;
