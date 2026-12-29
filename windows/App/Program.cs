@@ -43,10 +43,21 @@ namespace HacKey
             var labels = Option(args, "--render-labels");
             if (labels != null) return Diagnostics.RenderLabels(labels, args.Contains("--dark"));
 
+            if (args.Contains("--uninstall")) return Installer.Uninstall(args.Contains("--quiet"));
+            if (args.Contains("--install"))
+            {
+                Installer.AskRunningCopyToQuit();
+                var problem = Installer.Install();
+                if (problem != null) { Log.Line("install failed: " + problem); return 1; }
+                if (!args.Contains("--quiet")) System.Diagnostics.Process.Start(Installer.Target);
+                return 0;
+            }
+
             // One copy per user session; a second start opens the first one's panel.
             bool first;
             using (var mutex = new Mutex(true, @"Local\HacKey", out first))
             using (var show = new EventWaitHandle(false, EventResetMode.AutoReset, @"Local\HacKey.show"))
+            using (var quit = new EventWaitHandle(false, EventResetMode.AutoReset, @"Local\HacKey.quit"))
             {
                 if (args.Contains("--after-update") || args.Contains("--restart"))
                     first = first || Wait(mutex);
@@ -60,11 +71,14 @@ namespace HacKey
                     return 0;
                 }
                 Updater.CleanUp();
+                Installer.Refresh();
                 using (var app = new App(settingsPath, args))
                 {
                     if (app.Relaunched) return 0;
                     var waiter = ThreadPool.RegisterWaitForSingleObject(show, (s, t) => app.ShowPanel(), null, -1, false);
+                    var stop = ThreadPool.RegisterWaitForSingleObject(quit, (s, t) => app.AskToQuit(), null, -1, false);
                     Application.Run(app);
+                    stop.Unregister(null);
                     waiter.Unregister(null);
                 }
                 mutex.ReleaseMutex();
@@ -120,6 +134,8 @@ namespace HacKey
         {
             _panel.BeginInvoke((Action)(() => { if (!_panel.Visible) _panel.Toggle(); }));
         }
+
+        public void AskToQuit() { _panel.BeginInvoke((Action)Quit); }
 
         private bool Restart(bool elevated)
         {

@@ -208,6 +208,7 @@ namespace HacKey
                 Log.Line("key " + vk + " swallowed " + outcome.Swallow + ", mode " + _session.Mode + ", query '" + _session.Query + "', visible " + _session.Visible.Count);
             Apply(outcome.Effects);
             if (outcome.NewSettings != null) Update(outcome.NewSettings);
+            if (outcome.Notice != null) Notify(outcome.Notice);
             if (outcome.RecordingChanged && SettingsChanged != null) _ui.BeginInvoke(SettingsChanged);
             return outcome.Swallow;
         }
@@ -291,9 +292,24 @@ namespace HacKey
         {
             Normalize(settings);
             Cancel();
+            var before = _session.Settings;
+            // Once Caps Lock is given another job there is no key left to switch capitals off with.
+            if ((settings.CapsLockAsOption && !before.CapsLockAsOption || settings.CapsLockTogglesArrows && !before.CapsLockTogglesArrows)
+                && (Native.GetKeyState(Vk.CapsLock) & 1) != 0)
+                Input.Queue(() => { Input.Modifier(Vk.CapsLock, true); Input.Modifier(Vk.CapsLock, false); });
             _session.Settings = settings;
             if (!SettingsFile.Save(settings, _settingsPath)) Log.Line("could not save settings");
             if (SettingsChanged != null) _ui.BeginInvoke(SettingsChanged);
+        }
+
+        private void Notify(string text)
+        {
+            var settings = Settings;
+            bool dark = settings.Appearance == AppearanceMode.Dark || settings.Appearance == AppearanceMode.System && Windows10.DarkTheme;
+            _overlay.Show(new Badge[0], text, dark, 14);
+            int shown = _generation;
+            // Unless labels have come up since.
+            Later(1200, () => { if (shown == _generation && _session.Mode == Mode.Idle) _overlay.Hide(); });
         }
 
         public void Change(Action<Settings> edit)

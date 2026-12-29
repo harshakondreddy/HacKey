@@ -58,9 +58,11 @@ namespace HacKey
 
         public static void Ring(Graphics g, RectangleF r, double scale)
         {
+            bool contrast = SystemInformation.HighContrast;
+            var colour = contrast ? SystemColors.Highlight : Green;
             using (var path = Round(r, (float)(8 * scale)))
-            using (var fill = new SolidBrush(Color.FromArgb(36, Green)))
-            using (var pen = new Pen(Color.FromArgb(242, Green), (float)(2 * scale)))
+            using (var fill = new SolidBrush(Color.FromArgb(contrast ? 0 : 36, colour)))
+            using (var pen = new Pen(Color.FromArgb(contrast ? 255 : 242, colour), (float)((contrast ? 4 : 2) * scale)))
             {
                 g.FillPath(fill, path);
                 g.DrawPath(pen, path);
@@ -69,6 +71,21 @@ namespace HacKey
 
         public static void Draw(Graphics g, Font font, Badge badge, RectangleF r, bool darkTheme, double scale)
         {
+            if (SystemInformation.HighContrast)
+            {
+                // The user's own high-contrast colours, flat: no sheen or shadow to wash them out.
+                using (var path = Round(r, (float)(4 * scale)))
+                using (var fill = new SolidBrush(badge.Focused ? SystemColors.Highlight : SystemColors.Window))
+                using (var edge = new Pen(SystemColors.WindowText, (float)(2 * scale)))
+                using (var brush = new SolidBrush(badge.Focused ? SystemColors.HighlightText : SystemColors.WindowText))
+                using (var format = new StringFormat(StringFormat.GenericTypographic) { Alignment = StringAlignment.Center, LineAlignment = StringAlignment.Center })
+                {
+                    g.FillPath(fill, path);
+                    g.DrawPath(edge, path);
+                    g.DrawString(badge.Label.ToUpperInvariant(), font, brush, r, format);
+                }
+                return;
+            }
             // Light look: dark badges with white letters. Dark look: light badges with black letters.
             var face = badge.Focused ? Green : darkTheme ? Color.FromArgb(247, 224, 224, 224) : Color.FromArgb(247, 36, 36, 36);
             var ink = badge.Focused || darkTheme ? Color.Black : Color.White;

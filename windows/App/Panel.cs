@@ -132,6 +132,12 @@ namespace HacKey
             _text = _dark ? Color.White : Color.FromArgb(26, 26, 26);
             _faint = _dark ? Color.FromArgb(190, 190, 190) : Color.FromArgb(75, 75, 75);
             _accent = Color.FromArgb(0, 103, 192);
+            if (SystemInformation.HighContrast)
+            {
+                _back = _card = SystemColors.Window;
+                _text = _faint = SystemColors.WindowText;
+                _accent = SystemColors.Highlight;
+            }
         }
 
         public void Rebuild()
@@ -332,7 +338,8 @@ namespace HacKey
                 var taken = settings.ArrowKeysTakenByScroll;
                 if (taken.Length > 0) Note("Scroll while typing also uses " + Upper(taken) + ", so those combinations scroll instead. Pick another Hold there to keep both.");
             }
-            SwitchRow("Caps Lock works as Alt", "Alt under your left little finger. Normal again when you turn this off or quit HacKey.", settings.CapsLockAsOption, on => Change(s => s.CapsLockAsOption = on));
+            SwitchRow("Caps Lock works as Alt", "Alt under your left little finger. Normal again when you turn this off or quit HacKey.", settings.CapsLockAsOption, on => Change(s => { s.CapsLockAsOption = on; if (on) s.CapsLockTogglesArrows = false; }));
+            SwitchRow("Caps Lock turns arrow keys on and off", "Press Caps Lock to switch the letter arrow keys on or off. It no longer types capitals.", settings.CapsLockTogglesArrows, on => Change(s => { s.CapsLockTogglesArrows = on; if (on) s.CapsLockAsOption = false; }));
             EndSection();
 
             Section("General");
@@ -348,6 +355,12 @@ namespace HacKey
             var status = AddLabel(Windows10.Elevated ? "Running as administrator. No other permission is needed."
                 : "Ready. No permission is needed.", Px(12), _faint, 20, 310, _back);
             _y += status.PreferredHeight + S(8);
+            if (!Installer.RunningInstalled)
+            {
+                var install = NewButton("Install on this PC", 12, 332, _back);
+                install.Click += (s, e) => Deferred(Install);
+                _y += S(36);
+            }
             var version = AddLabel("Version " + Program.Version, Px(12), _faint, 20, 140, _back);
             var update = NewButton("Check for Updates", 182, 162, _back);
             update.Click += (s, e) => Deferred(() => { HidePanel("checking for updates"); CheckForUpdates(); });
@@ -369,6 +382,20 @@ namespace HacKey
         private static void CopyInto(Settings from, Settings to)
         {
             foreach (var field in typeof(Settings).GetFields()) field.SetValue(to, field.GetValue(from));
+        }
+
+        private void Install()
+        {
+            var problem = Installer.Install();
+            if (problem == null)
+            {
+                System.Diagnostics.Process.Start(Installer.Target, "--restart");
+                Quit();
+                return;
+            }
+            _prompting = true;
+            MessageBox.Show(this, problem, "HacKey could not be installed");
+            _prompting = false;
         }
 
         private void SetLogin(bool on)

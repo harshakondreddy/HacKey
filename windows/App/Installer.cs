@@ -1,0 +1,115 @@
+using System;
+using System.Diagnostics;
+using System.IO;
+using System.Reflection;
+using System.Threading;
+using System.Windows.Forms;
+using Microsoft.Win32;
+
+namespace HacKey
+{
+    /// <summary>
+    /// Per-user install, no administrator rights: the exe in the user's Programs folder, a Start menu entry
+    /// and an entry under Installed apps. Settings stay where they are.
+    /// </summary>
+    internal static class Installer
+    {
+        private const string Key = @"Software\Microsoft\Windows\CurrentVersion\Uninstall\HacKey";
+
+        public static string Folder
+        {
+            get { return Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "Programs", "HacKey"); }
+        }
+
+        public static string Target { get { return Path.Combine(Folder, "HacKey.exe"); } }
+
+        private static string Shortcut
+        {
+            get { return Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.Programs), "HacKey.lnk"); }
+        }
+
+        public static bool RunningInstalled
+        {
+            get { return string.Equals(Application.ExecutablePath, Target, StringComparison.OrdinalIgnoreCase); }
+        }
+
+        /// <summary>Returns why it failed, or null.</summary>
+        public static string Install()
+        {
+            try
+            {
+                Directory.CreateDirectory(Folder);
+                if (!RunningInstalled) File.Copy(Application.ExecutablePath, Target, true);
+                MakeShortcut();
+                Register();
+                // A startup entry must follow the program to where it now lives.
+                using (var run = Registry.CurrentUser.OpenSubKey(@"Software\Microsoft\Windows\CurrentVersion\Run", true))
+                    if (run != null && run.GetValue("HacKey") != null) run.SetValue("HacKey", "\"" + Target + "\"");
+                return null;
+            }
+            catch (Exception error)
+            {
+                Log.Line("install: " + error);
+                return (error.InnerException ?? error).Message;
+            }
+        }
+
+        private static void Register()
+        {
+            using (var key = Registry.CurrentUser.CreateSubKey(Key))
+            {
+                key.SetValue("DisplayName", "HacKey");
+                key.SetValue("DisplayVersion", Program.Version);
+                key.SetValue("DisplayIcon", Target);
+                key.SetValue("Publisher", "HacKey");
+                key.SetValue("InstallLocation", Folder);
+                key.SetValue("UninstallString", "\"" + Target + "\" --uninstall");
+                key.SetValue("QuietUninstallString", "\"" + Target + "\" --uninstall --quiet");
+                key.SetValue("NoModify", 1, RegistryValueKind.DWord);
+                key.SetValue("NoRepair", 1, RegistryValueKind.DWord);
+            }
+        }
+
+        /// <summary>After an update the Installed apps list must show the new version.</summary>
+        public static void Refresh()
+        {
+            if (!RunningInstalled) return;
+            try { using (var key = Registry.CurrentUser.OpenSubKey(Key)) if (key == null) return; Register(); }
+            catch (Exception error) { Log.Line("refresh: " + error.Message); }
+        }
+
+        private static void MakeShortcut()
+        {
+            var type = Type.GetTypeFromProgID("WScript.Shell");
+            var shell = Activator.CreateInstance(type);
+            var link = type.InvokeMember("CreateShortcut", BindingFlags.InvokeMethod, null, shell, new object[] { Shortcut });
+            var shortcut = link.GetType();
+            shortcut.InvokeMember("TargetPath", BindingFlags.SetProperty, null, link, new object[] { Target });
+            shortcut.InvokeMember("Description", BindingFlags.SetProperty, null, link, new object[] { "Click and scroll with the keyboard" });
+            shortcut.InvokeMember("Save", BindingFlags.InvokeMethod, null, link, null);
+        }
+
+        public static int Uninstall(bool quiet)
+        {
+            if (!quiet && MessageBox.Show("Remove HacKey from this PC? Your settings are kept.", "Uninstall HacKey",
+                    MessageBoxButtons.OKCancel, MessageBoxIcon.Question) != DialogResult.OK) return 1;
+            AskRunningCopyToQuit();
+            Windows10.SetOpensAtLogin(false, false);
+            if (File.Exists(Shortcut)) File.Delete(Shortcut);
+            Registry.CurrentUser.DeleteSubKey(Key, false);
+            // This process may be the installed exe: delete the files once it has gone. Only HacKey's own
+            // files are named, and the folder goes only if nothing else is in it.
+            Process.Start(new ProcessStartInfo("cmd.exe", "/c ping -n 3 127.0.0.1 >nul & del /f /q \"" + Target + "\" \"" + Target + ".old\" & rmdir \"" + Folder + "\"")
+            { CreateNoWindow = true, UseShellExecute = false, WorkingDirectory = Path.GetTempPath() });
+            return 0;
+        }
+
+        public static void AskRunningCopyToQuit()
+        {
+            EventWaitHandle quit;
+            if (!EventWaitHandle.TryOpenExisting(@"Local\HacKey.quit", out quit)) return;
+            using (quit) quit.Set();
+            Thread.Sleep(1500);
+        }
+    }
+}

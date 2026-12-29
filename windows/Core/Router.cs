@@ -16,6 +16,8 @@ namespace HacKey.Core
         public List<Effect> Effects = new List<Effect>();
         /// <summary>A key to type in place of this one (the arrow layer).</summary>
         public KeyCombo Send;
+        /// <summary>Something to tell the user for a moment.</summary>
+        public string Notice;
         /// <summary>Caps Lock acting as Alt: true press Alt, false release it.</summary>
         public bool? InjectAlt;
         /// <summary>A tapped Alt whose release must be replaced by a masked one, or the app opens its menu bar.</summary>
@@ -45,6 +47,9 @@ namespace HacKey.Core
         private double _activatedAt = -100;
         private bool _altGr;
         private bool _capsHeld;
+        private bool _capsSwitch;
+        /// <summary>Keys the app in front saw go down: it must see them come up.</summary>
+        private readonly HashSet<int> _passed = new HashSet<int>();
 
         public ShortcutSlot? Recording { get; private set; }
         public string RecordingHint { get; private set; }
@@ -98,9 +103,11 @@ namespace HacKey.Core
             _modifierKeys.Clear();
             _down.Clear();
             _swallowed.Clear();
+            _passed.Clear();
             _tap.Change(Mods.None, -100);
             _altGr = false;
             _capsHeld = false;
+            _capsSwitch = false;
             _lingering = Mods.None;
         }
 
@@ -130,6 +137,22 @@ namespace HacKey.Core
                 return outcome;
             }
 
+            if (vk == Vk.CapsLock && Settings.CapsLockTogglesArrows)
+            {
+                outcome.Swallow = true;
+                _tap.Interrupt();
+                // Once per press: a held key repeats.
+                if (down && !_capsSwitch && Recording == null)
+                {
+                    var updated = Settings.Clone();
+                    updated.ArrowLayerEnabled = !updated.ArrowLayerEnabled;
+                    outcome.NewSettings = updated;
+                    outcome.Notice = updated.ArrowLayerEnabled ? "Arrow keys on" : "Arrow keys off";
+                }
+                _capsSwitch = down;
+                return outcome;
+            }
+
             if (Vk.ModifierOf(vk) != Mods.None)
             {
                 if (down) _modifierKeys.Add(vk); else _modifierKeys.Remove(vk);
@@ -148,7 +171,8 @@ namespace HacKey.Core
             {
                 _down.Remove(vk);
                 if (Recording != null) FinishRecording(vk, outcome);
-                outcome.Swallow = _swallowed.Remove(vk);
+                bool seen = _passed.Remove(vk);
+                outcome.Swallow = _swallowed.Remove(vk) && !seen;
                 return outcome;
             }
 
@@ -175,6 +199,7 @@ namespace HacKey.Core
             // Repeats of a swallowed key (Enter or Esc held a moment) must not reach the app.
             if (repeat) outcome.Swallow = _swallowed.Contains(vk);
             else _swallowed.Remove(vk);
+            if (!outcome.Swallow) _passed.Add(vk);
             return outcome;
         }
 

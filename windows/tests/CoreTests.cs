@@ -829,6 +829,42 @@ public class RouterTests
         Assert.Null(Record(r, ShortcutSlot.Click, new[] { Vk.LControl, Vk.LShift }, Vk.J).NewSettings);
         Assert.Contains("clashes", r.RecordingHint);
     }
+
+    [Fact]
+    public void AKeyTheAppSawGoDownIsAlsoReleasedThere()
+    {
+        var router = New();
+        // J is held in the app, then the shortcut opens the labels and J starts repeating.
+        Assert.False(router.Key('J', 0, true, 0).Swallow);
+        router.Key(Vk.LControl, 0, true, 0.1);
+        router.Key(Vk.LShift, 0, true, 0.1);
+        router.Key(Vk.K, 0, true, 0.2);
+        Assert.True(router.Key('J', 0, true, 0.3).Swallow);
+        Assert.False(router.Key('J', 0, false, 0.4).Swallow);
+    }
+
+    [Fact]
+    public void CapsLockCanSwitchTheArrowKeysOnAndOff()
+    {
+        var router = New(new Settings { CapsLockTogglesArrows = true });
+        var on = router.Key(Vk.CapsLock, 0, true, 0);
+        Assert.True(on.Swallow);
+        Assert.True(on.NewSettings.ArrowLayerEnabled);
+        Assert.Equal("Arrow keys on", on.Notice);
+        router.Session.Settings = on.NewSettings;
+        // Held down, it repeats: still one switch.
+        Assert.Null(router.Key(Vk.CapsLock, 0, true, 0.5).NewSettings);
+        Assert.True(router.Key(Vk.CapsLock, 0, false, 0.6).Swallow);
+        Assert.False(router.Key(Vk.CapsLock, 0, true, 1).NewSettings.ArrowLayerEnabled);
+    }
+
+    [Fact]
+    public void CapsLockIsLeftAloneUnlessAsked()
+    {
+        var outcome = New().Key(Vk.CapsLock, 0, true, 0);
+        Assert.False(outcome.Swallow);
+        Assert.Null(outcome.NewSettings);
+    }
 }
 
 public class ReleaseTests

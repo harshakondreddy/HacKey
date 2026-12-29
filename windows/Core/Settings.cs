@@ -81,6 +81,8 @@ namespace HacKey.Core
         public AppearanceMode Appearance = AppearanceMode.System;
         public LabelSize LabelSize = LabelSize.Medium;
         public bool CapsLockAsOption;
+        /// <summary>Caps Lock switches the letter arrow keys on and off instead of capitals.</summary>
+        public bool CapsLockTogglesArrows;
         public bool RunAsAdmin;
         public bool WelcomeShown;
         public int MaxTargets = 160;
@@ -114,6 +116,7 @@ namespace HacKey.Core
                 { "appearance", Name(Appearance) },
                 { "labelSize", Name(LabelSize) },
                 { "capsLockAsOption", CapsLockAsOption },
+                { "capsLockTogglesArrows", CapsLockTogglesArrows },
                 { "runAsAdmin", RunAsAdmin },
                 { "welcomeShown", WelcomeShown },
                 { "maxTargets", MaxTargets },
@@ -155,6 +158,7 @@ namespace HacKey.Core
             s.Appearance = Choice(map, "appearance", s.Appearance);
             s.LabelSize = Choice(map, "labelSize", s.LabelSize);
             s.CapsLockAsOption = Flag(map, "capsLockAsOption", s.CapsLockAsOption);
+            s.CapsLockTogglesArrows = Flag(map, "capsLockTogglesArrows", s.CapsLockTogglesArrows);
             s.RunAsAdmin = Flag(map, "runAsAdmin", s.RunAsAdmin);
             s.WelcomeShown = Flag(map, "welcomeShown", s.WelcomeShown);
             s.ScrollSpeed = Number(map, "scrollSpeed", s.ScrollSpeed, 1, 1200);
