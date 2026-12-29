@@ -38,8 +38,13 @@ namespace HacKey
                 // Menu-bar names take their badge underneath, taskbar buttons at their top edge: the name stays readable.
                 if (badge.Role == "MenuBarItem") anchor = new Core.Point(local.MidX, local.MaxY + height / 2 - 2 * scale);
                 else if (badge.Role == "TaskbarItem") anchor = new Core.Point(local.MidX, local.Y + height / 3);
+                // A drop-down's value starts at its left edge: sit before it, however tall the box is.
+                else if (badge.Role == "ComboBox" && local.Width >= 80 * scale) anchor = new Core.Point(local.X + 5 * scale - width / 2, local.MidY);
                 else anchor = Geometry.BadgeAnchor(local, width, height, scale);
                 var rect = Geometry.BadgeRect(anchor, width, height, screen.Width, screen.Height);
+                // The window's icon sits right above the first menu: keep its badge on the icon instead.
+                if (badge.Role == "MenuBarItem" && menus.Any(m => !m.Equals(local) && rect.Intersects(m)))
+                    rect = Geometry.BadgeRect(local.Center, width, height, screen.Width, screen.Height);
                 placed.Add(Geometry.StepAside(rect, placed, screen.Width, screen.Height, menus));
             }
             return placed;
