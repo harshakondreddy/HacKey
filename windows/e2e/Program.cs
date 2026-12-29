@@ -101,8 +101,8 @@ namespace HacKey.E2E
         /// </summary>
         private static void CloseStrays()
         {
-            if (Environment.GetEnvironmentVariable("GITHUB_ACTIONS") != "true"
-                || System.Runtime.InteropServices.RuntimeInformation.OSArchitecture != System.Runtime.InteropServices.Architecture.Arm64) return;
+            // RUNNER_ARCH, not RuntimeInformation: .NET Framework 4.8 can report x64 on an ARM machine.
+            if (Environment.GetEnvironmentVariable("GITHUB_ACTIONS") != "true" || Environment.GetEnvironmentVariable("RUNNER_ARCH") != "ARM64") return;
             foreach (var name in new[] { "wsl", "WindowsTerminal" })
                 foreach (var stray in Process.GetProcessesByName(name))
                 {
