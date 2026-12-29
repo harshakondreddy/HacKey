@@ -290,8 +290,10 @@ namespace HacKey.E2E
             Check("nothing hidden behind another program's window is labelled", () =>
             {
                 var r = ScreenRect(_fixture.Hidden);
-                using (var cover = Process.Start(System.Reflection.Assembly.GetExecutingAssembly().Location,
-                    "--cover " + (r.X - 6) + " " + (r.Y - 6) + " " + (r.Width + 12) + " " + (r.Height + 12)))
+                // UseShellExecute off: it shares this console. A console of its own would be a Windows Terminal
+                // window on the ARM runner, which the clean-up of stray terminals closes, cover and all.
+                using (var cover = Process.Start(new ProcessStartInfo(System.Reflection.Assembly.GetExecutingAssembly().Location,
+                    "--cover " + (r.X - 6) + " " + (r.Y - 6) + " " + (r.Width + 12) + " " + (r.Height + 12)) { UseShellExecute = false }))
                 {
                     try
                     {
