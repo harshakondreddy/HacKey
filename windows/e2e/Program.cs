@@ -68,7 +68,9 @@ namespace HacKey.E2E
         private static void ClearTheDesktop()
         {
             if (Environment.GetEnvironmentVariable("GITHUB_ACTIONS") != "true") return;
-            // The ARM image starts a WSL terminal and a sign-in page, which keep jumping in front mid-test.
+            // The ARM image starts a WSL terminal that keeps jumping in front mid-test. Only then: on the x64
+            // image the runner itself lives in Windows Terminal.
+            if (Process.GetProcessesByName("wsl").Length > 0)
             foreach (var name in new[] { "WindowsTerminal", "wsl" })
                 foreach (var stray in Process.GetProcessesByName(name))
                 {

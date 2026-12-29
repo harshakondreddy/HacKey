@@ -323,7 +323,7 @@ namespace HacKey
         }
 
         /// <summary>A real click where the element is now. Its own Invoke action is the fallback when it is covered.</summary>
-        public void Click(Target target, ClickKind kind, Func<IList<int>> held)
+        public IList<int> Click(Target target, ClickKind kind, Func<IList<int>> held)
         {
             var frame = target.Spot.Frame;
             int x = (int)frame.MidX, y = (int)frame.MidY;
@@ -342,8 +342,8 @@ namespace HacKey
             catch (COMException) { }
             catch (TimeoutException) { }
             var clickAt = new Rect(x, y, 0, 0);
-            if (kind == ClickKind.Left && target.Element != null && !Uncovered(clickAt, target.Window) && Invoke(target.Element)) return;
-            Input.Click(x, y, kind, held);
+            if (kind == ClickKind.Left && target.Element != null && !Uncovered(clickAt, target.Window) && Invoke(target.Element)) return new int[0];
+            return Input.Click(x, y, kind, held);
         }
 
         private static bool Invoke(IUIAutomationElement element)

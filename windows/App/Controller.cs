@@ -148,7 +148,7 @@ namespace HacKey
                     if (alt != null) Input.Modifier(Vk.LAlt, alt.Value);
                     if (mask) Input.Mask();
                     if (release != null) Input.Modifier(release.Value, false);
-                    if (send != null) Input.PressKey(send, held);
+                    if (send != null) Settle(Input.PressKey(send, held));
                 });
             if (down && (before != Mode.Idle || outcome.Swallow))
                 Log.Line("key " + vk + " swallowed " + outcome.Swallow + ", mode " + _session.Mode + ", query '" + _session.Query + "', visible " + _session.Visible.Count);
@@ -248,6 +248,23 @@ namespace HacKey
             Update(settings);
         }
 
+        /// <summary>
+        /// The user may let go of a modifier while input is being injected, and the injection then presses it
+        /// again. Once the hook has seen everything, release what is no longer really held, or it stays stuck.
+        /// </summary>
+        private void Settle(IList<int> pressedAgain)
+        {
+            if (pressedAgain.Count == 0) return;
+            _ui.BeginInvoke((Action)(() =>
+            {
+                foreach (var vk in pressedAgain.Where(vk => !_heldModifiers.Contains(vk)))
+                {
+                    int stale = vk;
+                    Input.Queue(() => Input.Modifier(stale, false));
+                }
+            }));
+        }
+
         public void Cancel() { Apply(_session.Deactivate()); }
 
         private void Later(int milliseconds, Action action)
@@ -289,7 +306,7 @@ namespace HacKey
                         var kind = effect.Click;
                         _expectMenu = kind == ClickKind.Right;
                         Log.Line("click " + kind + " label '" + target.Label + "' " + target.Spot.Role + " '" + target.Spot.Title + "' at " + target.Spot.Frame);
-                        _scanner.Post(() => _scanner.Click(target, kind, () => _heldModifiers));
+                        _scanner.Post(() => Settle(_scanner.Click(target, kind, () => _heldModifiers)));
                         break;
                     case EffectKind.FocusScrollArea:
                         if (effect.Index < 0 || effect.Index >= _targets.Count) break;
@@ -300,7 +317,7 @@ namespace HacKey
                     case EffectKind.Scroll:
                         int dx = effect.Dx, dy = effect.Dy;
                         var down = _heldModifiers;
-                        Input.Queue(() => Input.Scroll(dx, dy, down));
+                        Input.Queue(() => Settle(Input.Scroll(dx, dy, down)));
                         break;
                     case EffectKind.AutoClick:
                         int version = effect.Index;

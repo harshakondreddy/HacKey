@@ -94,7 +94,8 @@ namespace HacKey
             return inputs;
         }
 
-        public static void PressKey(KeyCombo combo, IList<int> held)
+        /// <returns>The held modifiers that were pressed again afterwards.</returns>
+        public static List<int> PressKey(KeyCombo combo, IList<int> held)
         {
             List<int> lifted, added;
             var inputs = Lift(combo.Modifiers, held, out lifted, out added);
@@ -102,10 +103,11 @@ namespace HacKey
             inputs.Add(Key(combo.Code, false));
             inputs.AddRange(Restore(lifted, added, _ => true));
             Send(inputs);
+            return lifted;
         }
 
         /// <summary>Positive dy scrolls up, positive dx scrolls left. A held Ctrl must not turn it into a zoom.</summary>
-        public static void Scroll(int dx, int dy, IList<int> held)
+        public static List<int> Scroll(int dx, int dy, IList<int> held)
         {
             List<int> lifted, added;
             var inputs = Lift(Mods.None, held, out lifted, out added);
@@ -113,6 +115,7 @@ namespace HacKey
             if (dx != 0) inputs.Add(Mouse(HWheel, -dx));
             inputs.AddRange(Restore(lifted, added, _ => true));
             Send(inputs);
+            return lifted;
         }
 
         public static void MoveMouse(int x, int y)
@@ -127,7 +130,7 @@ namespace HacKey
         }
 
         /// <summary>Runs off the UI thread. held() is what the user is physically holding right now.</summary>
-        public static void Click(int x, int y, ClickKind kind, Func<IList<int>> held)
+        public static List<int> Click(int x, int y, ClickKind kind, Func<IList<int>> held)
         {
             List<int> lifted, added;
             var command = kind == ClickKind.Command;
@@ -160,7 +163,9 @@ namespace HacKey
             }
             Thread.Sleep(15);
             var now = held();
+            var restored = lifted.Where(now.Contains).ToList();
             Send(Restore(lifted, added.Where(vk => !now.Contains(vk)).ToList(), now.Contains));
+            return restored;
         }
     }
 }
