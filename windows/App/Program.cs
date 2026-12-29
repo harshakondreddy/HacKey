@@ -55,6 +55,8 @@ namespace HacKey
                     // Started by the user, so this copy may bring a window forward; hand that right to the first one.
                     Native.AllowSetForegroundWindow(-1);
                     show.Set();
+                    // The permission ends with this process: stay until the panel has had time to take it.
+                    Thread.Sleep(1500);
                     return 0;
                 }
                 Updater.CleanUp();

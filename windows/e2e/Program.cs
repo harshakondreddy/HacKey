@@ -42,6 +42,7 @@ namespace HacKey.E2E
             try
             {
                 ClearTheDesktop();
+                new Thread(() => { while (true) { CloseStrays(); Thread.Sleep(500); } }) { IsBackground = true }.Start();
                 _fixture = Fixture.Start();
                 if (only == "all" || only == "fixture") FixtureTests();
                 if (only == "all" || only == "panel") PanelTests();
@@ -107,7 +108,6 @@ namespace HacKey.E2E
                     try { stray.Kill(); stray.WaitForExit(5000); Say("    (closed the runner's " + name + ")"); }
                     catch (Exception error) { Say("    (could not close " + name + ": " + error.Message + ")"); }
                 }
-            Thread.Sleep(1000);
         }
 
         // ---- running HacKey ----
