@@ -76,8 +76,8 @@ the Windows app is expected to do for every Mac feature, and how each point is c
 | Key-up of a swallowed key is swallowed too | Unit |
 | HacKey's own injected input is ignored by its hook | Unit, E2E |
 | No modifier is left stuck after HacKey injects input | Unit, E2E |
-| Never draw a label on something hidden behind another window | E2E |
-| Hooks are reinstalled after unlock and resume | Hand |
+| Never draw a label on something hidden behind another program's window (hiding by a control in the same window is not detected) | E2E |
+| Hooks are reinstalled after unlock and resume, and as soon as Windows is seen to have dropped them | Hand |
 | A hung app must not freeze the keyboard: all UI Automation calls run off the hook thread with timeouts | Design |
 
 ## 3. What we build
@@ -119,3 +119,6 @@ The GitHub runners have one 1024×768 screen at 100% scaling and a US keyboard.
 * Tray icon click and menu, the welcome balloon, lock and unlock, sleep and resume.
 * Electron apps (Teams, VS Code), Office, and apps you use daily.
 * Start menu and notification flyouts.
+
+The x64 runner passes every end-to-end check. The ARM runner does too in some runs, but in
+others it opens its own WSL install window mid-test, and checks running at that moment fail.
