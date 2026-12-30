@@ -129,6 +129,20 @@ namespace HacKey.E2E
                 Sys.Press(Enter);
                 Got("click:Bravo Button");
             });
+            Check("keys typed slowly, with a pause before each, all reach HacKey", () =>
+            {
+                Labels();
+                foreach (var letter in "bravo")
+                {
+                    Thread.Sleep(1300);
+                    Sys.Type(letter.ToString());
+                }
+                Thread.Sleep(1300);
+                Sys.Press(Enter);
+                Got("click:Bravo Button");
+                Expect(Notes == "", "leaked into the app: '" + Notes + "'");
+                Expect(!ReadLog().Contains("reinstalling"), "working hooks were taken for dropped ones");
+            });
             Check("Continuous mode on, then off again", () =>
             {
                 InPanel(() => Flip("Continuous mode", s => s.ContinuousMode, true));

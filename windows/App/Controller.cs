@@ -71,7 +71,8 @@ namespace HacKey
             SystemEvents.PowerModeChanged += OnPowerChanged;
             SystemEvents.DisplaySettingsChanged += OnDisplayChanged;
             // Windows silently drops a hook that once answered too slowly; put them back now and then.
-            _rehook.Tick += (s, e) => { if (_session.Mode == Mode.Idle && _router.Modifiers == Mods.None) InstallHooks(); };
+            // Never while keys are arriving: one on its way to the old hooks would slip past both.
+            _rehook.Tick += (s, e) => { if (_session.Mode == Mode.Idle && _router.Modifiers == Mods.None && QuietFor(2000)) InstallHooks(); };
             _rehook.Start();
             _deaf.Tick += (s, e) => CheckHooksHear();
             _deaf.Start();
@@ -127,11 +128,22 @@ namespace HacKey
         private void CheckHooksHear()
         {
             var last = new Native.LASTINPUTINFO { cbSize = Marshal.SizeOf(typeof(Native.LASTINPUTINFO)) };
-            if (!Native.GetLastInputInfo(ref last) || unchecked(last.dwTime - _heard) < 1000) return;
+            if (!Native.GetLastInputInfo(ref last) || unchecked(last.dwTime - _heard) < 1000) { _unheard = null; return; }
+            // The first key after a pause looks the same until its hook has run. Deaf only if it is still unheard
+            // on the next look: reinstalling right away would let that very key slip through to the app.
+            if (_unheard != _heard) { _unheard = _heard; return; }
             if (unchecked(Environment.TickCount - _reinstalled) < 5000) return;
             Log.Line("hooks heard nothing of the latest input: reinstalling");
             _reinstalled = Environment.TickCount;
             InstallHooks();
+        }
+
+        private int? _unheard;
+
+        private static bool QuietFor(int milliseconds)
+        {
+            var last = new Native.LASTINPUTINFO { cbSize = Marshal.SizeOf(typeof(Native.LASTINPUTINFO)) };
+            return Native.GetLastInputInfo(ref last) && unchecked(Environment.TickCount - (int)last.dwTime) >= milliseconds;
         }
 
         private void InstallHooks()
