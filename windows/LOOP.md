@@ -19,11 +19,13 @@ CI: .github/workflows/windows.yml on push. Logs: `gh api repos/harshakondreddy/H
 (screenshots are base64 between SHOT-BEGIN/SHOT-END; strip U+FEFF). Artifact zips are blocked here.
 Local: dotnet build windows/App, windows/e2e; dotnet test windows/tests.
 
-## State at 10:05 UTC 2026-12-30
-Green at 2910d18: 18/18 jobs in both runs. Since 08:20: tree badges; late foreground notices; click path read
-held keys off-thread; cold first scan.
+## State at 10:55 UTC 2026-12-30
+Green at f5a9dd2: 18/18 jobs in both runs, including 20 Alt-held picks and 40 Alt-held scrolls in a row on
+each OS. Since 10:05: routine hook reinstall no longer starved by constant input; a setting that cannot be
+saved is said on screen.
 Open, needs the owner's decision: with "Run as administrator" + "Open at login", the elevated task runs an
 exe in a user-writable folder (README, "Run as administrator"). Options: leave and warn; drop elevated
 start at login; install the elevated copy under Program Files.
-Seen once, not explained: a Shift key-down missing while a shortcut was recorded (Server 2025, d4c9c89);
-the test now says what was recorded.
+Seen once, not explained: a Shift key-down missing while a shortcut was recorded (Server 2025, d4c9c89).
+Not covered: a real PC (physical keyboard and mouse, lock and sleep, UAC, mixed DPI, Office/Teams,
+Start and notification flyouts, Windows 10/11 x64 desktop).
