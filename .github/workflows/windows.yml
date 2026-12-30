@@ -1,0 +1,267 @@
+name: Windows
+
+# Builds and tests the Windows app on real Windows runners.
+on:
+  push:
+    branches: ['**']
+    paths: ['windows/**', '.github/workflows/windows.yml']
+  pull_request:
+    paths: ['windows/**', '.github/workflows/windows.yml']
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: windows-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  test:
+    name: ${{ matrix.os }}
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [windows-latest, windows-11-arm, windows-2022]
+    defaults:
+      run:
+        shell: pwsh
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: 10.0.x
+      - name: Unit tests
+        run: dotnet test windows/tests
+      - name: Build
+        run: |
+          dotnet build windows/App -c Release
+          dotnet build windows/e2e -c Release
+      # This image opens a "WSL is not installed" console on a timer, over whatever is being tested.
+      - name: Keep the runner's WSL window away
+        if: runner.arch == 'ARM64'
+        run: |
+          $key = 'HKLM:\SOFTWARE\Microsoft\Windows NT\CurrentVersion\Image File Execution Options\wsl.exe'
+          New-Item $key -Force | Out-Null
+          Set-ItemProperty $key Debugger 'C:\Windows\System32\systray.exe'
+      # The HacKey icon on the taskbar itself, not in the hidden-icons flyout, where the image allows it.
+      - name: Show every notification icon
+        if: matrix.os == 'windows-2022'
+        run: |
+          Set-ItemProperty HKCU:\Software\Microsoft\Windows\CurrentVersion\Explorer EnableAutoTray 0 -Type DWord
+          Stop-Process -Name explorer -Force
+          Start-Sleep 8
+          if (-not (Get-Process explorer -ErrorAction SilentlyContinue)) { Start-Process explorer; Start-Sleep 8 }
+      - name: End-to-end tests (the real exe, real keystrokes)
+        timeout-minutes: 20
+        run: |
+          .\windows\e2e\bin\Release\net48\HacKeyE2E.exe windows\App\bin\Release\net48\HacKey.exe e2e-out all
+      - name: Update test
+        if: ${{ !cancelled() }}
+        timeout-minutes: 5
+        run: |
+          dotnet build windows/App -c Debug -o "$env:RUNNER_TEMP\old"
+          dotnet build windows/App -c Debug -p:Version=9.9.9 -o "$env:RUNNER_TEMP\new"
+          .\windows\e2e\bin\Release\net48\HacKeyE2E.exe "$env:RUNNER_TEMP\old\HacKey.exe" update-out update "$env:RUNNER_TEMP\new\HacKey.exe"
+      - name: Every setting changed in the panel
+        if: ${{ !cancelled() && runner.arch == 'ARM64' }}
+        timeout-minutes: 20
+        run: |
+          .\windows\e2e\bin\Release\net48\HacKeyE2E.exe windows\App\bin\Release\net48\HacKey.exe e2e-out\settings settings
+      - name: Screenshots in the log
+        if: ${{ !cancelled() }}
+        run: |
+          Get-ChildItem e2e-out, update-out -Filter *.png -ErrorAction SilentlyContinue | ForEach-Object {
+            "SHOT-BEGIN $($_.BaseName)"
+            [Convert]::ToBase64String([IO.File]::ReadAllBytes($_.FullName))
+            "SHOT-END"
+          }
+      - uses: actions/upload-artifact@v4
+        if: ${{ !cancelled() }}
+        with:
+          name: hackey-windows-${{ matrix.os }}
+          path: |
+            windows/App/bin/Release/net48/HacKey.exe
+            e2e-out/*.png
+            e2e-out/*.txt
+            e2e-out/*.log
+
+  # Setups a runner does not start with: other resolutions and scaling, a second display, other keyboard
+  # layouts and real third-party programs. The whole run is filmed.
+  environments:
+    name: environments (${{ matrix.os }})
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [windows-latest, windows-2022]
+    timeout-minutes: 55
+    defaults:
+      run:
+        shell: pwsh
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: 10.0.x
+      - name: Build
+        run: |
+          dotnet build windows/App -c Release
+          dotnet build windows/e2e -c Release
+      - name: Programs to point HacKey at
+        continue-on-error: true
+        run: choco install notepadplusplus vscode ffmpeg -y --no-progress
+      - name: Keyboard layouts, scaling, third-party programs
+        timeout-minutes: 35
+        run: |
+          $film = Start-Process ffmpeg -ArgumentList '-y -loglevel error -f gdigrab -framerate 3 -i desktop -vf scale=960:540 -c:v libx264 -preset ultrafast -pix_fmt yuv420p session.mkv' -PassThru -WindowStyle Hidden
+          $failed = 0
+          # Scaling last: it changes the screen for everything after it.
+          foreach ($mode in 'settings', 'more', 'extras', 'thirdparty', 'layouts', 'display') {
+            .\windows\e2e\bin\Release\net48\HacKeyE2E.exe windows\App\bin\Release\net48\HacKey.exe "env-out\$mode" $mode
+            if ($LASTEXITCODE -ne 0) { $failed = 1 }
+          }
+          Stop-Process -Id $film.Id
+          exit $failed
+      # A virtual second monitor from Amyuni's free driver. Only on this throwaway machine.
+      - name: Second display
+        if: ${{ !cancelled() }}
+        continue-on-error: true
+        timeout-minutes: 6
+        run: |
+          foreach ($try in 1..4) { try { Invoke-WebRequest https://www.amyuni.com/downloads/usbmmidd_v2.zip -OutFile usbmmidd.zip; break } catch { if ($try -eq 4) { throw }; Start-Sleep 30 } }
+          "driver archive SHA-256 " + (Get-FileHash usbmmidd.zip).Hash
+          Expand-Archive usbmmidd.zip -DestinationPath vdisplay
+          Push-Location vdisplay\usbmmidd_v2
+          .\deviceinstaller64.exe install usbmmidd.inf usbmmidd
+          .\deviceinstaller64.exe enableidd 1
+          Pop-Location
+          Start-Sleep 8
+          .\windows\e2e\bin\Release\net48\HacKeyE2E.exe windows\App\bin\Release\net48\HacKey.exe env-out\monitors monitors
+      - name: Contact sheet of the recording
+        if: ${{ !cancelled() }}
+        continue-on-error: true
+        run: |
+          ffmpeg -loglevel error -i session.mkv -vf "fps=1/5,scale=384:216,tile=4x5" -q:v 6 env-out\sheet-%02d.jpg
+      - name: Screenshots in the log
+        if: ${{ !cancelled() }}
+        run: |
+          Get-ChildItem env-out -Recurse -Include *.png, *.jpg -ErrorAction SilentlyContinue | ForEach-Object {
+            "SHOT-BEGIN $($_.Directory.Name)-$($_.Name)"
+            [Convert]::ToBase64String([IO.File]::ReadAllBytes($_.FullName))
+            "SHOT-END"
+          }
+      - uses: actions/upload-artifact@v4
+        if: ${{ !cancelled() }}
+        with:
+          name: hackey-environments-${{ matrix.os }}
+          path: |
+            session.mkv
+            env-out/**
+
+  # What a person downloads: the program, and the same program named so that opening it installs it.
+  package:
+    name: package
+    runs-on: windows-latest
+    defaults:
+      run:
+        shell: pwsh
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: 10.0.x
+      - name: Build
+        run: |
+          dotnet build windows/App -c Release
+          New-Item -ItemType Directory dist | Out-Null
+          Copy-Item windows\App\bin\Release\net48\HacKey.exe dist\HacKey.exe
+          Copy-Item windows\App\bin\Release\net48\HacKey.exe dist\HacKey-Setup.exe
+          Get-FileHash dist\*.exe | ForEach-Object { "$($_.Hash.ToLower())  $(Split-Path $_.Path -Leaf)" } | Tee-Object dist\SHA256SUMS.txt
+      - uses: actions/upload-artifact@v4
+        with:
+          name: HacKey-windows
+          path: dist/*
+          if-no-files-found: error
+
+  # A clean machine, the built download, and everything that is asked on the way in and out.
+  first-install:
+    name: first install (${{ matrix.os }})
+    needs: package
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [windows-latest, windows-11-arm, windows-2022]
+    timeout-minutes: 25
+    defaults:
+      run:
+        shell: pwsh
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: 10.0.x
+      - name: Build the test program
+        run: dotnet build windows/e2e -c Release
+      - uses: actions/download-artifact@v4
+        with:
+          name: HacKey-windows
+          path: download
+      - name: What this machine would ask
+        run: |
+          $system = 'HKLM:\SOFTWARE\Microsoft\Windows\CurrentVersion\Policies\System'
+          "UAC on: " + (Get-ItemProperty $system).EnableLUA
+          Get-Content download\SHA256SUMS.txt
+          try { "Defender: " + (Get-MpComputerStatus).AntivirusEnabled; Start-MpScan -ScanType CustomScan -ScanPath "$PWD\download"; "threats: " + @(Get-MpThreatDetection).Count } catch { "Defender not available: $_" }
+      - name: Standard user, no administrator rights
+        run: |
+          $password = ConvertTo-SecureString ([guid]::NewGuid().ToString() + "aA1!") -AsPlainText -Force
+          New-LocalUser hacktester -Password $password | Out-Null
+          Add-LocalGroupMember -Group Users -Member hacktester
+          $shared = "C:\Users\Public\hackey-test"
+          New-Item -ItemType Directory $shared -Force | Out-Null
+          Copy-Item download\HacKey-Setup.exe $shared
+          icacls $shared /grant 'Users:(OI)(CI)M' | Out-Null
+          $user = [pscredential]::new("$env:COMPUTERNAME\hacktester", $password)
+          $run = Start-Process "$shared\HacKey-Setup.exe" -ArgumentList '--install', '--quiet', '--log', "$shared\install.log" -Credential $user -LoadUserProfile -UseNewEnvironment -WorkingDirectory $shared -PassThru -Wait
+          "exit code " + $run.ExitCode
+          Get-Content "$shared\install.log" -ErrorAction SilentlyContinue
+          # The profile folder is not always named after the account.
+          $sid = (Get-LocalUser hacktester).SID.Value
+          $profile = (Get-ItemProperty "HKLM:\SOFTWARE\Microsoft\Windows NT\CurrentVersion\ProfileList\$sid").ProfileImagePath
+          "profile $profile"
+          Get-ChildItem C:\Users\*\AppData\Local\Programs\HacKey -Recurse -Force -ErrorAction SilentlyContinue | ForEach-Object FullName
+          if (-not (Test-Path "$profile\AppData\Local\Programs\HacKey\HacKey.exe")) { throw "not installed for the standard user" }
+          "installed for a standard user"
+      - name: Download, open, install, use, uninstall
+        if: ${{ !cancelled() }}
+        timeout-minutes: 10
+        run: |
+          # As a browser leaves it, with SmartScreen switched on as it is on a home PC.
+          Set-Content download\HacKey-Setup.exe -Stream Zone.Identifier -Value "[ZoneTransfer]`r`nZoneId=3"
+          $policy = 'HKLM:\SOFTWARE\Policies\Microsoft\Windows\System'
+          New-Item $policy -Force | Out-Null
+          Set-ItemProperty $policy EnableSmartScreen 1 -Type DWord
+          Set-ItemProperty $policy ShellSmartScreenLevel Warn
+          .\windows\e2e\bin\Release\net48\HacKeyE2E.exe download\HacKey-Setup.exe install-out install
+      - name: Screenshots in the log
+        if: ${{ !cancelled() }}
+        run: |
+          Get-ChildItem install-out -Filter *.png -ErrorAction SilentlyContinue | ForEach-Object {
+            "SHOT-BEGIN $($_.BaseName)"
+            [Convert]::ToBase64String([IO.File]::ReadAllBytes($_.FullName))
+            "SHOT-END"
+          }
+      - uses: actions/upload-artifact@v4
+        if: ${{ !cancelled() }}
+        with:
+          name: first-install-${{ matrix.os }}
+          path: install-out/*

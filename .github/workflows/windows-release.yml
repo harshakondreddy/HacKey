@@ -1,0 +1,38 @@
+name: Windows release
+
+# Publishes HacKey.exe for a tag like win-v0.1.0. Never marked "latest": the Mac app's updater reads that.
+on:
+  push:
+    tags: ['win-v*']
+
+permissions:
+  contents: write
+
+jobs:
+  release:
+    runs-on: windows-latest
+    defaults:
+      run:
+        shell: pwsh
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: 10.0.x
+      - name: Check the tag matches windows/VERSION
+        run: |
+          $version = (Get-Content windows/VERSION).Trim()
+          if ($env:GITHUB_REF_NAME -ne "win-v$version") { throw "Tag $env:GITHUB_REF_NAME does not match VERSION $version" }
+          "VERSION=$version" >> $env:GITHUB_ENV
+      - run: dotnet test windows/tests
+      - run: dotnet build windows/App -c Release
+      - name: Package
+        run: |
+          $zip = "HacKey-Windows-$env:VERSION.zip"
+          Compress-Archive windows/App/bin/Release/net48/HacKey.exe $zip
+          "$((Get-FileHash $zip -Algorithm SHA256).Hash.ToLower())  $zip" | Set-Content SHA256SUMS-windows.txt
+      - name: Publish
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release create $env:GITHUB_REF_NAME "HacKey-Windows-$env:VERSION.zip" SHA256SUMS-windows.txt --latest=false --title "HacKey for Windows $env:VERSION" --notes "Unzip and run HacKey.exe. It is not code-signed, so SmartScreen asks once: More info, then Run anyway."
