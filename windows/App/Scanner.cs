@@ -265,6 +265,7 @@ namespace HacKey
             var kept = new List<Target>();
             int texts = 0, rows = 0;
             var watch = Stopwatch.StartNew();
+            Log.Line("reading " + Native.ClassOf(window));
             foreach (var f in Query(window, _clickable))
             {
                 var t = f.Target;

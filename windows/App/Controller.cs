@@ -505,7 +505,11 @@ namespace HacKey
                 _ui.BeginInvoke((Action)(() => Guard(() =>
                 {
                     // Superseded by a newer scan, or the mode ended while scanning.
-                    if (generation != _generation || _session.Mode != mode) return;
+                    if (generation != _generation || _session.Mode != mode)
+                    {
+                        Log.Line(mode + " scan dropped: " + (generation != _generation ? "a newer one started" : "the mode is now " + _session.Mode));
+                        return;
+                    }
                     Log.Line(mode + " scan took " + watch.ElapsedMilliseconds + "ms, found " + found.Count + " targets");
                     _targets = found;
                     LogTargets();
