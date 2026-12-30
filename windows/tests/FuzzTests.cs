@@ -105,3 +105,60 @@ namespace HacKey.Tests
         }
     }
 }
+
+namespace HacKey.Tests
+{
+    using System;
+    using System.Linq;
+    using HacKey.Core;
+    using Xunit;
+
+    public class DamagedInputTests
+    {
+        private static readonly string[] Pieces = { "{", "}", "[", "]", "\"", ":", ",", "\\", "u", "-", "+", "e", ".", "9", "99999999999999999999", "1e999", "null", "true", "nul", " ", "\0", "\uD800", "é" };
+
+        private static string Damage(Random random, string text)
+        {
+            for (int n = random.Next(1, 6); n > 0; n--)
+            {
+                int at = random.Next(text.Length + 1), length = Math.Min(random.Next(8), text.Length - at);
+                switch (random.Next(4))
+                {
+                    case 0: text = text.Remove(at, length); break;
+                    case 1: text = text.Insert(at, Pieces[random.Next(Pieces.Length)]); break;
+                    case 2: text = text.Remove(at, length).Insert(at, Pieces[random.Next(Pieces.Length)]); break;
+                    default: text = text.Substring(0, at); break;
+                }
+            }
+            return text;
+        }
+
+        /// <summary>Whatever a settings file or the release feed holds, reading it either works or says it is malformed.</summary>
+        [Fact] public void DamagedSettingsAndFeedsNeverCrashTheReader()
+        {
+            var settings = new Settings().ToJson();
+            var feed = "[{\"tag_name\":\"win-v9.9.9\",\"draft\":false,\"assets\":[{\"name\":\"HacKey-Windows-9.9.9.zip\",\"browser_download_url\":\"https://x/y.zip\"}]}]";
+            var deep = new string('[', 100000);
+            foreach (var text in new[] { "", "null", "[]", "{}", "\"", deep, "{\"a\":" + deep })
+            {
+                Read(text, () => Settings.FromJson(text));
+                Read(text, () => Releases.Pick(text, "1.0.0"));
+            }
+            for (int seed = 1; seed <= 20000; seed++)
+            {
+                var random = new Random(seed);
+                var a = Damage(random, settings);
+                var b = Damage(random, feed);
+                Read("seed " + seed + ": " + a, () => Settings.FromJson(a));
+                Read("seed " + seed + ": " + b, () => Releases.Pick(b, "1.0.0"));
+            }
+        }
+
+        private static void Read(string what, Action read)
+        {
+            try { read(); }
+            catch (FormatException) { }
+            catch (Exception error) { Assert.Fail(error.GetType().Name + " for " + what.Substring(0, Math.Min(what.Length, 600))); }
+        }
+    }
+}

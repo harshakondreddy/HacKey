@@ -52,6 +52,7 @@ namespace HacKey.E2E
                 if (wanted("layouts")) LayoutTests();
                 if (wanted("thirdparty")) ThirdPartyTests();
                 if (wanted("extras")) ExtraTests();
+                if (wanted("more")) MoreTests();
                 if (only == "all" || only == "panel") PanelTests();
                 if (only == "all" || wanted("tray")) TrayTests();
                 if (only == "all" || only == "apps") AppTests();
@@ -709,6 +710,26 @@ namespace HacKey.E2E
             Environment.SetEnvironmentVariable("HACKEY_UPDATE_FEED", new Uri(feed).AbsoluteUri);
             Func<string> version = () => FileVersionInfo.GetVersionInfo(exe).FileVersion;
 
+            Check("an unreachable or garbled release list says so and changes nothing", () =>
+            {
+                foreach (var text in new string[] { null, "<html>rate limited</html>" })
+                {
+                    var bad = Path.Combine(release, "bad.json");
+                    File.Delete(bad);
+                    if (text != null) File.WriteAllText(bad, text);
+                    Environment.SetEnvironmentVariable("HACKEY_UPDATE_FEED", new Uri(bad).AbsoluteUri);
+                    Start();
+                    var before = version();
+                    OpenPanel();
+                    Use("Check for Updates");
+                    Thread.Sleep(3000);
+                    Expect(!_hackey.HasExited, "HacKey died");
+                    Expect(version() == before, "something was installed");
+                    Expect(Sys.FindWindow(null, "Could not update HacKey") != IntPtr.Zero, "no message said it failed");
+                    Sys.Press(Enter);
+                }
+                Environment.SetEnvironmentVariable("HACKEY_UPDATE_FEED", new Uri(feed).AbsoluteUri);
+            });
             Check("a download that does not match its checksum is refused", () =>
             {
                 File.WriteAllText(sums, new string('0', 64) + "  HacKey-Windows-9.9.9.zip\n");
