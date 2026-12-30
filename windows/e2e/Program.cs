@@ -574,6 +574,14 @@ namespace HacKey.E2E
         /// <summary>The control with this name. A row's caption can share it, so one that can be used wins.</summary>
         private static AutomationElement PanelElement(string name)
         {
+            // The ARM runner's own window takes the keyboard, and the panel rightly closes. Only then, open it again.
+            var last = ReadLog().Split('\n').LastOrDefault(l => l.Contains(" panel "));
+            if (last != null && (last.Contains("lost focus to windowsterminal") || last.Contains("lost focus to wsl")))
+            {
+                Say("    (the runner's window closed the panel: opening it again)");
+                CloseStrays();
+                OpenPanel();
+            }
             AutomationElement found = null;
             _seenInPanel = "nothing looked at";
             var watch = Stopwatch.StartNew();
