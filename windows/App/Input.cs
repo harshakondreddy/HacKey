@@ -78,6 +78,9 @@ namespace HacKey
 
         public static bool IsLifted(int vk) { return Array.IndexOf(_lifted, vk) >= 0; }
 
+        // Changed from the hook, input and scan threads.
+        private static readonly object Lifting = new object();
+
         /// <summary>Lifts the held modifiers that are not wanted and presses the wanted ones that are missing.</summary>
         private static List<Native.INPUT> Lift(Mods wanted, IList<int> held, out List<int> lifted, out List<int> added)
         {
@@ -107,7 +110,10 @@ namespace HacKey
         public static List<int> PressKey(KeyCombo combo, IList<int> held)
         {
             List<int> lifted, added;
+            // Left up by a scroll and still held: Windows has to see them again before this key.
+            var back = _lifted.Where(held.Contains).Select(vk => Key(vk, true)).ToList();
             var inputs = Lift(combo.Modifiers, held, out lifted, out added);
+            inputs.InsertRange(0, back);
             inputs.Add(Key(combo.Code, true));
             inputs.Add(Key(combo.Code, false));
             inputs.AddRange(Restore(lifted, added, _ => true));
@@ -130,7 +136,7 @@ namespace HacKey
                 inputs.Add(Key(Vk.Mask, true));
                 inputs.Add(Key(Vk.Mask, false));
                 inputs.AddRange(lifted.Select(vk => Key(vk, false)));
-                _lifted = _lifted.Concat(lifted).ToArray();
+                lock (Lifting) _lifted = _lifted.Concat(lifted).ToArray();
             }
             if (dy != 0) inputs.Add(Mouse(Wheel, dy));
             if (dx != 0) inputs.Add(Mouse(HWheel, -dx));
@@ -146,17 +152,31 @@ namespace HacKey
         public static bool AnyLifted { get { return _lifted.Length > 0; } }
 
         /// <summary>The person has pressed or let go of this key themselves: Windows knows its state again.</summary>
-        public static void Heard(int vk) { _lifted = _lifted.Where(k => k != vk).ToArray(); }
+        public static void Heard(int vk) { lock (Lifting) _lifted = _lifted.Where(k => k != vk).ToArray(); }
 
-        public static void Forget() { _lifted = new int[0]; }
+        public static void Forget() { lock (Lifting) _lifted = new int[0]; }
 
-        /// <summary>Presses again what is lifted and still held, then the key that needs them.</summary>
-        public static void PressAgain(int key, IList<int> held)
+        /// <summary>
+        /// Presses again what is lifted and still held, then the person's key that needs them, as it arrived:
+        /// its scan code and extended bit tell a numpad key from its twin.
+        /// </summary>
+        public static void PressAgain(int key, int scan, bool extended, IList<int> held)
         {
             var inputs = _lifted.Where(held.Contains).Select(vk => Key(vk, true)).ToList();
-            _lifted = new int[0];
-            inputs.Add(Key(key, true));
+            inputs.Add(Theirs(key, scan, extended, true));
             Send(inputs);
+            // Only now: the hook must not take them for released while this is on its way.
+            Forget();
+        }
+
+        public static void Release(int key, int scan, bool extended) { Send(new[] { Theirs(key, scan, extended, false) }); }
+
+        private static Native.INPUT Theirs(int key, int scan, bool extended, bool down)
+        {
+            var input = Key(key, down);
+            input.u.key.scan = (ushort)scan;
+            input.u.key.flags = (down ? 0u : KeyUp) | (extended ? Extended : 0u);
+            return input;
         }
 
         public static void MoveMouse(int x, int y)

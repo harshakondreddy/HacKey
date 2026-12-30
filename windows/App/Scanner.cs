@@ -136,12 +136,15 @@ namespace HacKey
                 else MarkSlow(window);
             }
             var found = Parts(window, condition);
-            // Nothing to show from the parts (one large web page, say): better late than nothing.
-            if (found.Count == 0 && whole != null)
+            // The whole answer may have arrived meanwhile; and with nothing from the parts (one large web page,
+            // say) it is worth waiting for: better late than nothing.
+            if (whole != null && whole.Thread.Join(found.Count == 0 ? 15000 : 0) && whole.Answer != null)
             {
                 _slow.Remove(window);
-                if (whole.Thread.Join(15000) && whole.Answer != null) return whole.Answer;
+                return whole.Answer;
             }
+            // The rest of HacKey goes by the window asked about: a desktop icon still opens on a double-click.
+            foreach (var f in found) f.Target.Window = window;
             return found;
         }
 

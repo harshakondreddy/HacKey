@@ -115,6 +115,7 @@ namespace HacKey
             if (_router.CapsHeld) Input.Queue(() => Input.Modifier(Vk.LAlt, false));
             _router.Reset();
             Input.Forget();
+            _sending.Clear();
             _heldModifiers = new int[0];
             InstallHooks();
         }
@@ -169,6 +170,7 @@ namespace HacKey
                         // Windows gives up on a slow hook and lets the key through: leave a trace if it gets close.
                         int waited = unchecked(Environment.TickCount - key.time);
                         var watch = Stopwatch.StartNew();
+                        _rawExtended = (key.flags & 1) != 0;
                         var swallow = Handle(Translate(key.vkCode, key.scanCode, down), key.scanCode, down);
                         if (waited > 100 || watch.ElapsedMilliseconds > 100) Log.Line("slow key " + key.vkCode + ": waited " + waited + "ms, took " + watch.ElapsedMilliseconds + "ms");
                         // It may have been dropped for that, without a word: put the hooks in again.
@@ -185,6 +187,10 @@ namespace HacKey
 
         /// <summary>The key as Windows reported it, and what it is matched as.</summary>
         private int _rawKey, _matchedKey;
+        private bool _rawExtended;
+
+        /// <summary>Keys whose press HacKey is sending on itself, so their release has to follow it.</summary>
+        private readonly HashSet<int> _sending = new HashSet<int>();
 
         private int Translate(int vk, int scan, bool down)
         {
@@ -226,10 +232,21 @@ namespace HacKey
             if (Vk.ModifierOf(vk) != Mods.None) Input.Heard(vk);
             else if (alt != null) Input.Heard(Vk.LAlt);
             // A key of the person's own while a modifier they hold is still up after a scroll: put it back first.
-            else if (down && !swallow && send == null && Input.AnyLifted)
+            // Not VK_PACKET, text typed by another program: it carries its character, not a key.
+            else if (down && !swallow && send == null && Input.AnyLifted && _rawKey != 0xE7)
             {
-                var raw = _rawKey;
-                Input.Queue(() => Input.PressAgain(raw, held));
+                int raw = _rawKey;
+                bool extended = _rawExtended;
+                _sending.Add(raw);
+                Input.Queue(() => Input.PressAgain(raw, scan, extended, held));
+                swallow = true;
+            }
+            // Or the release would overtake the press still waiting to be sent, and the key would stay down.
+            else if (!down && _sending.Remove(_rawKey))
+            {
+                int raw = _rawKey;
+                bool extended = _rawExtended;
+                Input.Queue(() => Input.Release(raw, scan, extended));
                 swallow = true;
             }
             if (down && (before != Mode.Idle || outcome.Swallow))
@@ -271,6 +288,8 @@ namespace HacKey
         private void ForegroundChanged(IntPtr window)
         {
             if (window == IntPtr.Zero) return;
+            // A release can be missed from here on (an administrator window): stop vouching for lifted keys.
+            Input.Forget();
             int process = Native.ProcessOf(window);
             if (process != _own && !Scanner.IsShell(window))
             {
