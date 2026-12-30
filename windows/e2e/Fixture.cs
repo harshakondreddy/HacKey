@@ -34,12 +34,22 @@ namespace HacKey.E2E
         /// <summary>The wheel turns this window was given, with the keys Windows said were down (8 is Ctrl).</summary>
         public readonly System.Collections.Generic.List<string> Wheel = new System.Collections.Generic.List<string>();
 
+        /// <summary>The last key messages this window was given, to explain a menu that lit up.</summary>
+        public readonly System.Collections.Generic.Queue<string> Keys = new System.Collections.Generic.Queue<string>();
+
         private sealed class WheelWatch : IMessageFilter
         {
             public System.Collections.Generic.List<string> Into;
+            public System.Collections.Generic.Queue<string> Typed;
             public bool PreFilterMessage(ref Message m)
             {
                 if (m.Msg == 0x20A) lock (Into) Into.Add("flags " + (m.WParam.ToInt64() & 0xFFFF) + " delta " + (short)(m.WParam.ToInt64() >> 16));
+                if (m.Msg >= 0x100 && m.Msg <= 0x105)
+                    lock (Typed)
+                    {
+                        Typed.Enqueue((m.Msg >= 0x104 ? "sys" : "") + ((m.Msg & 1) == 0 ? "down " : "up ") + m.WParam);
+                        while (Typed.Count > 24) Typed.Dequeue();
+                    }
                 return false;
             }
         }
@@ -104,7 +114,7 @@ namespace HacKey.E2E
             {
                 fixture = new Fixture();
                 fixture.Shown += (s, e) => ready.Set();
-                Application.AddMessageFilter(new WheelWatch { Into = fixture.Wheel });
+                Application.AddMessageFilter(new WheelWatch { Into = fixture.Wheel, Typed = fixture.Keys });
                 Application.Run(fixture);
             }) { IsBackground = true };
             thread.SetApartmentState(ApartmentState.STA);

@@ -89,40 +89,78 @@ namespace HacKey
         // Windows that answered too slowly, and until when to believe it.
         private readonly Dictionary<IntPtr, DateTime> _slow = new Dictionary<IntPtr, DateTime>();
 
+        /// <summary>One window being read on a thread of its own: a UI Automation call cannot be called off.</summary>
+        private sealed class Reading
+        {
+            public Thread Thread;
+            public List<Found> Answer;
+        }
+
+        private Reading Start(IntPtr window, IUIAutomationCondition condition)
+        {
+            var reading = new Reading();
+            reading.Thread = new Thread(() => reading.Answer = ReadAll(window, condition)) { IsBackground = true };
+            reading.Thread.SetApartmentState(ApartmentState.MTA);
+            reading.Thread.Start();
+            return reading;
+        }
+
+        private bool KnownSlow(IntPtr window)
+        {
+            DateTime until;
+            return _slow.TryGetValue(window, out until) && until >= DateTime.UtcNow;
+        }
+
+        private void MarkSlow(IntPtr window)
+        {
+            Log.Line("slow window, reading its parts: " + Native.ClassOf(window));
+            _slow[window] = DateTime.UtcNow.AddMinutes(10);
+        }
+
         /// <summary>
         /// Everything in a window that matches. A window can take minutes (the Services console on Server 2025
         /// reports some 190,000 elements), and waiting for it would hold up labels everywhere else: it is then
         /// read part by part, leaving out the part that stays slow.
         /// </summary>
-        private List<Found> Query(IntPtr window, IUIAutomationCondition condition, bool part = false)
+        private List<Found> Query(IntPtr window, IUIAutomationCondition condition)
         {
-            DateTime until;
-            Thread reading = null;
-            List<Found> answer = null;
-            if (!_slow.TryGetValue(window, out until) || until < DateTime.UtcNow)
+            Reading whole = null;
+            if (!KnownSlow(window))
             {
-                // Left to finish by itself when too slow: a UI Automation call cannot be called off.
-                reading = new Thread(() => answer = ReadAll(window, condition)) { IsBackground = true };
-                reading.SetApartmentState(ApartmentState.MTA);
-                reading.Start();
-                if (reading.Join(part ? 500 : 4000))
+                whole = Start(window, condition);
+                if (whole.Thread.Join(4000))
                 {
-                    if (answer != null) return answer;
-                    reading = null;
+                    if (whole.Answer != null) return whole.Answer;
+                    whole = null;
                 }
-                else
-                {
-                    Log.Line("slow window, reading its parts: " + Native.ClassOf(window));
-                    _slow[window] = DateTime.UtcNow.AddMinutes(10);
-                }
+                else MarkSlow(window);
             }
-            var found = new List<Found>();
-            foreach (var child in Native.Children(window)) found.AddRange(Query(child, condition, true));
+            var found = Parts(window, condition);
             // Nothing to show from the parts (one large web page, say): better late than nothing.
-            if (found.Count == 0 && !part && reading != null)
+            if (found.Count == 0 && whole != null)
             {
                 _slow.Remove(window);
-                if (reading.Join(15000) && answer != null) return answer;
+                if (whole.Thread.Join(15000) && whole.Answer != null) return whole.Answer;
+            }
+            return found;
+        }
+
+        /// <summary>The windows inside this one, read side by side.</summary>
+        private List<Found> Parts(IntPtr window, IUIAutomationCondition condition)
+        {
+            var parts = Native.Children(window).Select(child => new { child, reading = KnownSlow(child) ? null : Start(child, condition) }).ToList();
+            var watch = Stopwatch.StartNew();
+            var found = new List<Found>();
+            foreach (var part in parts)
+            {
+                var finished = part.reading != null && part.reading.Thread.Join((int)Math.Max(0, 700 - watch.ElapsedMilliseconds));
+                if (finished && part.reading.Answer != null)
+                {
+                    found.AddRange(part.reading.Answer);
+                    continue;
+                }
+                if (part.reading != null && !finished) MarkSlow(part.child);
+                found.AddRange(Parts(part.child, condition));
             }
             return found;
         }

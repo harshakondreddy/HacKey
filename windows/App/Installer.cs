@@ -18,7 +18,7 @@ namespace HacKey
 
         public static string Folder
         {
-            get { return Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "Programs", "HacKey"); }
+            get { return Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData, Environment.SpecialFolderOption.Create), "Programs", "HacKey"); }
         }
 
         public static string Target { get { return Path.Combine(Folder, "HacKey.exe"); } }
@@ -64,6 +64,7 @@ namespace HacKey
                 }
                 MakeShortcut();
                 Register();
+                Log.Line("installed to " + Target);
                 // A startup entry must follow the program to where it now lives.
                 using (var run = Registry.CurrentUser.OpenSubKey(@"Software\Microsoft\Windows\CurrentVersion\Run", true))
                     if (run != null && run.GetValue("HacKey") != null) run.SetValue("HacKey", "\"" + Target + "\"");

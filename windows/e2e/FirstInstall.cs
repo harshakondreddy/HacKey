@@ -42,8 +42,11 @@ namespace HacKey.E2E
                     && (e.Current.ControlType == ControlType.Button || e.Current.ControlType == ControlType.Hyperlink));
         }
 
-        private static void Push(AutomationElement button)
+        private static void Push(AutomationElement button, bool dialog)
         {
+            object pattern;
+            // HacKey's own message boxes are asked directly; SmartScreen is clicked, as a person would.
+            if (dialog && button.TryGetCurrentPattern(InvokePattern.Pattern, out pattern)) { ((InvokePattern)pattern).Invoke(); return; }
             var r = button.Current.BoundingRectangle;
             Sys.Click((int)(r.X + r.Width / 2), (int)(r.Y + r.Height / 2));
         }
@@ -73,7 +76,7 @@ namespace HacKey.E2E
                         }
                         var pressed = answer.Current.Name;
                         Say("    pressing " + pressed);
-                        Push(answer);
+                        Push(answer, window.Current.ClassName == "#32770");
                         Thread.Sleep(2000);
                         // SmartScreen's own "More info" and "Run anyway" come before HacKey's question.
                         // Cancel must really close it: a click on a window still appearing can be lost.
