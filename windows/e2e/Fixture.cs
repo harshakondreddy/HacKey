@@ -30,11 +30,24 @@ namespace HacKey.E2E
     {
         private readonly List<string> _events = new List<string>();
         public TextBox Notes, Long;
+
+        /// <summary>The wheel turns this window was given, with the keys Windows said were down (8 is Ctrl).</summary>
+        public readonly System.Collections.Generic.List<string> Wheel = new System.Collections.Generic.List<string>();
+
+        private sealed class WheelWatch : IMessageFilter
+        {
+            public System.Collections.Generic.List<string> Into;
+            public bool PreFilterMessage(ref Message m)
+            {
+                if (m.Msg == 0x20A) lock (Into) Into.Add("flags " + (m.WParam.ToInt64() & 0xFFFF) + " delta " + (short)(m.WParam.ToInt64() >> 16));
+                return false;
+            }
+        }
         public Button Alpha, Bravo, Menued, Hidden;
 
         public void Record(string what) { lock (_events) _events.Add(what); }
         public string[] Recorded { get { lock (_events) return _events.ToArray(); } }
-        public void ClearRecorded() { lock (_events) _events.Clear(); }
+        public void ClearRecorded() { lock (_events) _events.Clear(); lock (Wheel) Wheel.Clear(); }
 
         private Button Add(string name, int x, int y)
         {
@@ -91,6 +104,7 @@ namespace HacKey.E2E
             {
                 fixture = new Fixture();
                 fixture.Shown += (s, e) => ready.Set();
+                Application.AddMessageFilter(new WheelWatch { Into = fixture.Wheel });
                 Application.Run(fixture);
             }) { IsBackground = true };
             thread.SetApartmentState(ApartmentState.STA);

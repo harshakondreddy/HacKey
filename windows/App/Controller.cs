@@ -391,8 +391,7 @@ namespace HacKey
                         break;
                     case EffectKind.Scroll:
                         int dx = effect.Dx, dy = effect.Dy;
-                        var down = _heldModifiers;
-                        Input.Queue(() => Settle(Input.Scroll(dx, dy, down)));
+                        Input.Queue(() => Settle(Input.Scroll(dx, dy, () => _heldModifiers)));
                         break;
                     case EffectKind.AutoClick:
                         int version = effect.Index;

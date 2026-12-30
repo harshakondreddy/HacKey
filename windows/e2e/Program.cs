@@ -277,7 +277,8 @@ namespace HacKey.E2E
                 }
                 _failed++;
                 Say("FAIL " + name + ": " + error.Message + " (in front: " + Sys.ForegroundTitle + ")");
-                Say("    | fixture: notes '" + Notes + "', long text at line " + _fixture.TopLine + "; HacKey running: " + (_hackey != null && !_hackey.HasExited));
+                Say("    | fixture: notes '" + Notes + "', long text at line " + _fixture.TopLine + "; HacKey running: " + (_hackey != null && !_hackey.HasExited)
+                    + "; wheel [" + string.Join(", ", _fixture.Wheel.ToArray()) + "]");
                 var lines = ReadLog().Split('\n').Where(l => !l.Contains("target\t")).ToArray();
                 foreach (var line in lines.Skip(Math.Max(0, lines.Length - 40))) Say("    | " + line.TrimEnd());
                 Sys.Screenshot(Path.Combine(_out, "fail-" + _failed + ".png"));

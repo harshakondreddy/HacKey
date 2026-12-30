@@ -107,13 +107,12 @@ namespace HacKey
         }
 
         /// <summary>Positive dy scrolls up, positive dx scrolls left. A held Ctrl must not turn it into a zoom.</summary>
-        public static List<int> Scroll(int dx, int dy, IList<int> held)
+        public static List<int> Scroll(int dx, int dy, Func<IList<int>> held)
         {
             List<int> lifted, added;
-            var inputs = Lift(Mods.None, held, out lifted, out added);
+            var inputs = Lift(Mods.None, held(), out lifted, out added);
             if (dy != 0) inputs.Add(Mouse(Wheel, dy));
             if (dx != 0) inputs.Add(Mouse(HWheel, -dx));
-            inputs.AddRange(Restore(lifted, added, _ => true));
             if (Log.Path != null)
             {
                 Native.POINT at;
@@ -121,7 +120,13 @@ namespace HacKey
                 Log.Line("scroll " + dx + "," + dy + " at " + at.X + "," + at.Y + " over " + Native.ClassOf(Native.WindowFromPoint(at)) + ", lift [" + string.Join(",", lifted) + "]");
             }
             Send(inputs);
-            return lifted;
+            if (lifted.Count == 0) return lifted;
+            // Pressed again in the same instant, a lifted Ctrl can still count for the wheel turn: a zoom, or nothing.
+            Thread.Sleep(30);
+            var now = held();
+            var restored = lifted.Where(now.Contains).ToList();
+            Send(Restore(lifted, added, now.Contains));
+            return restored;
         }
 
         public static void MoveMouse(int x, int y)
