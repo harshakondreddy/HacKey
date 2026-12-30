@@ -38,7 +38,8 @@ namespace HacKey.E2E
                 WaitFor(() => Sys.ForegroundTitle == "Run", 10000, "Run is not in front: " + Sys.ForegroundTitle);
                 Thread.Sleep(1000);
                 var seen = ShowUntil("Cancel");
-                LabelOf(seen, "OK");
+                // OK is off while the box is empty, so it has no label; the other two buttons must.
+                LabelOf(seen, "Browse...");
                 Shot("run-dialog");
                 Choose("cancel");
                 WaitFor(() => Sys.ForegroundTitle != "Run", 8000, "Cancel was not clicked");

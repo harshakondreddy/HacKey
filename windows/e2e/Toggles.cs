@@ -280,6 +280,8 @@ namespace HacKey.E2E
             {
                 var choices = new[] { new[] { Ctrl, Alt, (int)'U' }, new[] { Ctrl, 0x77 }, new[] { Ctrl, Shift, (int)'A', (int)'S' }, new[] { Alt, Shift, (int)'G' } };
                 var previous = new[] { Ctrl, Shift, (int)'K' };
+                // A second try starts from whatever the first one had recorded.
+                if (!Saved().ClickPrimary.Equals(new Settings().ClickPrimary)) InPanel(() => Use("Reset Shortcut"));
                 foreach (var keys in choices)
                 {
                     var shown = Saved().ClickPrimary;
