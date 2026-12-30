@@ -11,7 +11,7 @@ branch; GitHub asks you to be signed in), and unzip it.
 
 | File | Opening it |
 |---|---|
-| `HacKey-Setup.exe` | Asks "Install HacKey for your account?", installs, starts |
+| `HacKey-Setup.exe` | Asks "Install HacKey for your account?", installs, starts and opens its panel |
 | `HacKey.exe` | Runs from where it is; **Install on this PC** in the panel installs it later |
 
 The files are not code-signed. On a downloaded copy Windows asks first: **More info → Run anyway**

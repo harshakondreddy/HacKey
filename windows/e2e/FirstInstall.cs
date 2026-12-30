@@ -136,8 +136,10 @@ namespace HacKey.E2E
                 Answer("setup", known, InstalledRunning);
                 Expect(InstalledRunning(), "the installed copy is not running");
                 Expect(File.Exists(Installed) && File.Exists(StartMenu) && Registered(), "files, Start menu entry or Installed apps entry missing");
-                Thread.Sleep(2000);
+                WaitFor(() => { var w = Sys.FindWindow(null, "HacKey"); return w != IntPtr.Zero && Sys.IsWindowVisible(w); }, 15000, "nothing to see after installing");
+                Thread.Sleep(1500);
                 Shot("first-run");
+                Sys.Press(Esc);
             }, false);
             Check("opening it again from the Start menu shows the panel with no further question", () =>
             {

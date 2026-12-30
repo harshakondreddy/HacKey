@@ -152,6 +152,7 @@ namespace HacKey
                 if (Windows10.OpensAtLogin && admin) Windows10.SetOpensAtLogin(true, true);
             });
             _controller.Start();
+            if (Environment.GetCommandLineArgs().Contains("--welcome")) _panel.BeginInvoke((Action)(() => { if (!_panel.Visible) _panel.Toggle(); }));
             // No permission to ask for on Windows: say once that HacKey is here, instead of a silent icon.
             if (!_controller.Settings.WelcomeShown)
             {

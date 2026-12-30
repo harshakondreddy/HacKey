@@ -45,7 +45,10 @@ namespace HacKey
                 MessageBox.Show("HacKey could not be installed. " + problem, "Install HacKey", MessageBoxButtons.OK, MessageBoxIcon.Error);
                 return 1;
             }
-            Process.Start(Target);
+            // The new icon is usually out of sight among the hidden ones: open the panel, so that pressing
+            // OK visibly does something.
+            Native.AllowSetForegroundWindow(-1);
+            Process.Start(Target, "--welcome");
             return 0;
         }
 

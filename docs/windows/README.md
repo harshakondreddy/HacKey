@@ -81,3 +81,17 @@ Taken automatically on GitHub Windows runners by `windows/e2e`.
 ## High contrast
 
 ![High contrast](extras-high-contrast.png)
+
+## First install on a clean machine
+
+The downloaded `HacKey-Setup.exe`, on a runner that never had HacKey (Windows Server 2025).
+
+| 1. SmartScreen | 2. After More info |
+|---|---|
+| ![SmartScreen](install-1-smartscreen.png) | ![Run anyway](install-2-run-anyway.png) |
+
+| 3. HacKey asks | Uninstall asks |
+|---|---|
+| ![Install question](install-3-question.png) | ![Uninstall question](uninstall.png) |
+
+No UAC, firewall or permission prompt appears at any point.
