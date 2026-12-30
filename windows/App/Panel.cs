@@ -223,7 +223,7 @@ namespace HacKey
             var label = AddLabel(title, Px(14), _theme.Text, 54, 115, _theme.Card);
             var combo = new Drop(_theme, (float)(4 * _scale))
             {
-                Font = Px(13), AccessibleName = says ?? title, Behind = _theme.Card,
+                Font = Px(12), AccessibleName = says ?? title, Behind = _theme.Card,
                 Bounds = new Rectangle(S(174), _y - S(2), S(158), S(28)),
             };
             foreach (var value in values) combo.Items.Add(name(value));

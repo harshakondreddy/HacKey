@@ -201,9 +201,10 @@ namespace HacKey
             g.Clear(Behind);
             var r = new RectangleF(0.5f, 0.5f, Width - 2, Height - 2);
             Theme.Box(g, r, _radius, _theme.Control, _theme.ControlStroke);
-            int arrow = Height;
+            // Narrow margins: "I J K L (arrow layout)" has to fit.
+            int arrow = Height * 3 / 4, left = Height / 4;
             TextRenderer.DrawText(g, SelectedIndex < 0 ? "" : Items[SelectedIndex].ToString(), Font,
-                new Rectangle(Height / 3, 0, Width - arrow - Height / 3, Height), _theme.Text,
+                new Rectangle(left, 0, Width - arrow - left, Height), _theme.Text,
                 TextFormatFlags.Left | TextFormatFlags.VerticalCenter | TextFormatFlags.NoPrefix | TextFormatFlags.EndEllipsis);
             float x = Width - arrow / 2f - 2, y = Height / 2f - 1, wing = Height / 7f;
             using (var pen = new Pen(_theme.Faint, Math.Max(1f, Height / 20f)))
