@@ -213,7 +213,7 @@ namespace HacKey.E2E
         private static void Point(System.Windows.Forms.Control control)
         {
             var r = ScreenRect(control);
-            Sys.SetCursorPos(r.X + r.Width / 2, r.Y + r.Height / 2);
+            Sys.Hover(r.X + r.Width / 2, r.Y + r.Height / 2);
         }
 
         private static void ClickOn(System.Windows.Forms.Control control)

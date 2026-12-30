@@ -80,6 +80,18 @@ namespace HacKey.E2E
                 Press(c == ' ' ? 0x20 : (int)char.ToUpperInvariant(c));
         }
 
+        /// <summary>
+        /// Puts the pointer somewhere the way a mouse does. SetCursorPos alone sends no movement, and Windows
+        /// may then lose the first wheel turn over the new spot.
+        /// </summary>
+        public static void Hover(int x, int y)
+        {
+            SetCursorPos(x, y);
+            Send(new INPUT { type = 0, u = new UNION { mouse = new MOUSE { dx = 1, flags = 1 } } });
+            Send(new INPUT { type = 0, u = new UNION { mouse = new MOUSE { dx = -1, flags = 1 } } });
+            Thread.Sleep(100);
+        }
+
         public static void Click(int x, int y)
         {
             SetCursorPos(x, y);

@@ -76,6 +76,7 @@ namespace HacKey
             _deaf.Tick += (s, e) => CheckHooksHear();
             _deaf.Start();
             _scanner.WarmUp();
+            Warmup.Compile();
             if (Log.Path != null) WatchForStalls();
         }
 
@@ -162,6 +163,8 @@ namespace HacKey
                         var watch = Stopwatch.StartNew();
                         var swallow = Handle(Translate(key.vkCode, key.scanCode, down), key.scanCode, down);
                         if (waited > 100 || watch.ElapsedMilliseconds > 100) Log.Line("slow key " + key.vkCode + ": waited " + waited + "ms, took " + watch.ElapsedMilliseconds + "ms");
+                        // It may have been dropped for that, without a word: put the hooks in again.
+                        if (watch.ElapsedMilliseconds > 250) _ui.BeginInvoke((Action)(() => Guard(InstallHooks)));
                         if (swallow) return new IntPtr(1);
                     }
                 }

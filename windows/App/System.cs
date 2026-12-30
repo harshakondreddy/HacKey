@@ -1,4 +1,8 @@
 using System;
+using System.Threading;
+using System.Runtime.CompilerServices;
+using System.Reflection;
+using System.Linq;
 using System.Diagnostics;
 using System.IO;
 using System.Security.Principal;
@@ -21,6 +25,34 @@ namespace HacKey
                 lock (Gate) File.AppendAllText(Path, DateTime.Now.ToString("HH:mm:ss.fff ") + text + Environment.NewLine);
             }
             catch (IOException) { }
+        }
+    }
+
+    /// <summary>
+    /// Compiles HacKey's own code ahead of time, off the hook's thread. Left to the first keystroke, that can
+    /// take long enough on a busy machine for Windows to drop the keyboard hook.
+    /// </summary>
+    internal static class Warmup
+    {
+        public static void Compile()
+        {
+            var thread = new Thread(() =>
+            {
+                var watch = System.Diagnostics.Stopwatch.StartNew();
+                const BindingFlags all = BindingFlags.DeclaredOnly | BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.Instance | BindingFlags.Static;
+                foreach (var type in typeof(Warmup).Assembly.GetTypes())
+                {
+                    if (type.ContainsGenericParameters) continue;
+                    foreach (var method in type.GetMethods(all).Cast<MethodBase>().Concat(type.GetConstructors(all)))
+                    {
+                        if (method.IsAbstract || method.ContainsGenericParameters) continue;
+                        try { RuntimeHelpers.PrepareMethod(method.MethodHandle); }
+                        catch (Exception) { } // imported methods have no code to compile
+                    }
+                }
+                Log.Line("compiled ahead in " + watch.ElapsedMilliseconds + "ms");
+            }) { IsBackground = true, Name = "warm-up", Priority = ThreadPriority.BelowNormal };
+            thread.Start();
         }
     }
 
