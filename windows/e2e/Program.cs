@@ -482,6 +482,17 @@ namespace HacKey.E2E
                 Choose("alpha");
                 Got("click:Alpha Button");
             });
+            Check("thirty Alt taps in a row each show the letters", () =>
+            {
+                for (int i = 0; i < 30; i++)
+                {
+                    try { Scanned(() => Sys.Press(Alt)); }
+                    catch (Exception error) { throw new Exception("tap " + (i + 1) + ": " + error.Message); }
+                    Sys.Press(Esc);
+                    Thread.Sleep(200);
+                }
+                Expect(!Sys.InMenuMode, "the menu bar lit up");
+            });
             Check("tapping Alt again hides them", () =>
             {
                 ClickOn(_fixture.Notes);
