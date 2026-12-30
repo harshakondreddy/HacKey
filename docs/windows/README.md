@@ -73,3 +73,11 @@ Taken automatically on GitHub Windows runners by `windows/e2e`.
 ## French keyboard
 
 ![French keyboard](layouts-layout-French.png)
+
+## Windows Settings app
+
+![Windows Settings app](extras-settings-app.png)
+
+## High contrast
+
+![High contrast](extras-high-contrast.png)

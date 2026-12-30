@@ -14,6 +14,14 @@ The feature-by-feature table with proofs is in [SPEC.md](SPEC.md#2-expectations-
 | Install / uninstall | drag to Applications | built (per user) | E: install; uninstall while running |
 | Physical second monitor, Notion, Office, Teams | not verified | not verified | PC |
 
+## Found by repeated runs, Windows only
+
+| Problem | Fix | Proof |
+|---|---|---|
+| The first keystroke after start could take about 1 s on a loaded ARM machine; Windows may then drop the keyboard hook without a word | code is compiled before the first key; hooks are put back after any slow answer | E: repeated window tests on all three runners |
+| Badges covered the first letters of links, small buttons and drop-down values, and landed on menu names | placed before the text; pushed badges avoid menus | U: APushedBadgeNeverLandsOnAMenuName · screenshots |
+| The panel opened with the Appearance box highlighted | nothing is selected on open | screenshots |
+
 ## Mac bug history, checked against Windows
 
 A fixed Mac bug is a use case. Numbers are docs/BUGS.md.

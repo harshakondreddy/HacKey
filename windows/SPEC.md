@@ -120,6 +120,9 @@ Covered on GitHub runners (screenshots in [docs/windows](../docs/windows/README.
 * German, French and Russian keyboard layouts, and AltGr on German.
 * Notepad, Notepad++, Visual Studio Code, Edge, File Explorer, the desktop.
 * The tray icon, its menu and Quit. Updating, and refusing a bad download.
+* Settings combinations, light and dark at three label sizes, high contrast, the Windows Settings
+  app, install and uninstall, and random settings and key streams against the rules.
+* Windows Server 2025, Server 2022 and Windows 11 on ARM.
 
 Not covered, needs a person at a real PC:
 
@@ -129,5 +132,5 @@ Not covered, needs a person at a real PC:
 * The UAC prompt, Start menu and notification flyouts, the welcome balloon.
 * Two monitors with different scaling. Microsoft Office, Teams and your own daily apps.
 
-The x64 runner passes every check. The ARM runner opens its own WSL install window on a timer,
-which interrupts whatever is being tested; it passes in full only in some runs.
+The ARM runner opens its own WSL install window on a timer. A check it demonstrably interrupted
+is repeated once and marked RETRY in the log.
