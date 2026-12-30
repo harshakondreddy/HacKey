@@ -144,6 +144,7 @@ namespace HacKey
                 Modifier(vk, false);
                 restored.Remove(vk);
             }
+            Log.Line("scrolled: pressed again [" + string.Join(",", restored) + "], held [" + string.Join(",", after) + "]");
             return restored;
         }
 

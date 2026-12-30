@@ -105,7 +105,7 @@ namespace HacKey
                 reading = new Thread(() => answer = ReadAll(window, condition)) { IsBackground = true };
                 reading.SetApartmentState(ApartmentState.MTA);
                 reading.Start();
-                if (reading.Join(part ? 1500 : 5000))
+                if (reading.Join(part ? 500 : 4000))
                 {
                     if (answer != null) return answer;
                     reading = null;

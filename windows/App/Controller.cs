@@ -208,6 +208,7 @@ namespace HacKey
             var outcome = _router.Key(vk, scan, down, _clock.Elapsed.TotalSeconds);
             _heldModifiers = _router.HeldModifierKeys.ToArray();
             var held = _heldModifiers;
+            if (Log.Path != null && Vk.ModifierOf(vk) != Mods.None) Log.Line("modifier " + vk + (down ? " down" : " up"));
             var alt = outcome.InjectAlt;
             var release = outcome.ReleaseModifier;
             var send = outcome.Send;

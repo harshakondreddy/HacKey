@@ -76,7 +76,8 @@ namespace HacKey.E2E
                         Push(answer);
                         Thread.Sleep(2000);
                         // SmartScreen's own "More info" and "Run anyway" come before HacKey's question.
-                        if (pressed == "Cancel") return;
+                        // Cancel must really close it: a click on a window still appearing can be lost.
+                        if (pressed == "Cancel" && !TopWindows().Any(w => w.Current.Name == refuse)) return;
                     }
                     catch (ElementNotAvailableException) { }
                 }
@@ -85,7 +86,9 @@ namespace HacKey.E2E
 
         private static HashSet<string> Present()
         {
-            return new HashSet<string>(TopWindows().Select(w => w.Current.Name + "|" + w.Current.ClassName));
+            // HacKey's own questions never count as already there: each asking is answered.
+            return new HashSet<string>(TopWindows().Where(w => !w.Current.Name.EndsWith("HacKey"))
+                .Select(w => w.Current.Name + "|" + w.Current.ClassName));
         }
 
         private static bool InstalledRunning()
