@@ -288,6 +288,12 @@ namespace HacKey
             return !Ignored(Native.ProgramOf(window));
         }
 
+        /// <summary>
+        /// The held modifiers, asked on the thread that hears the keyboard: a release still waiting to be heard
+        /// there comes first. Read from outside, a key just let go looks held and gets pressed again.
+        /// </summary>
+        private IList<int> HeldNow() { return (IList<int>)_ui.Invoke((Func<IList<int>>)(() => _heldModifiers)); }
+
         private string CharOf(int vk)
         {
             var window = Native.GetForegroundWindow();
@@ -427,7 +433,7 @@ namespace HacKey
                         break;
                     case EffectKind.Scroll:
                         int dx = effect.Dx, dy = effect.Dy;
-                        Input.Queue(() => Settle(Input.Scroll(dx, dy, () => _heldModifiers)));
+                        Input.Queue(() => Settle(Input.Scroll(dx, dy, HeldNow)));
                         break;
                     case EffectKind.AutoClick:
                         int version = effect.Index;
