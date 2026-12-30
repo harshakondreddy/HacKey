@@ -86,7 +86,49 @@ namespace HacKey
 
         private static Rect ToRect(tagRECT r) { return new Rect(r.left, r.top, r.right - r.left, r.bottom - r.top); }
 
-        private List<Found> Query(IntPtr window, IUIAutomationCondition condition, bool inParts = true)
+        // Windows that answered too slowly, and until when to believe it.
+        private readonly Dictionary<IntPtr, DateTime> _slow = new Dictionary<IntPtr, DateTime>();
+
+        /// <summary>
+        /// Everything in a window that matches. A window can take minutes (the Services console on Server 2025
+        /// reports some 190,000 elements), and waiting for it would hold up labels everywhere else: it is then
+        /// read part by part, leaving out the part that stays slow.
+        /// </summary>
+        private List<Found> Query(IntPtr window, IUIAutomationCondition condition, bool part = false)
+        {
+            DateTime until;
+            Thread reading = null;
+            List<Found> answer = null;
+            if (!_slow.TryGetValue(window, out until) || until < DateTime.UtcNow)
+            {
+                // Left to finish by itself when too slow: a UI Automation call cannot be called off.
+                reading = new Thread(() => answer = ReadAll(window, condition)) { IsBackground = true };
+                reading.SetApartmentState(ApartmentState.MTA);
+                reading.Start();
+                if (reading.Join(part ? 1500 : 5000))
+                {
+                    if (answer != null) return answer;
+                    reading = null;
+                }
+                else
+                {
+                    Log.Line("slow window, reading its parts: " + Native.ClassOf(window));
+                    _slow[window] = DateTime.UtcNow.AddMinutes(10);
+                }
+            }
+            var found = new List<Found>();
+            foreach (var child in Native.Children(window)) found.AddRange(Query(child, condition, true));
+            // Nothing to show from the parts (one large web page, say): better late than nothing.
+            if (found.Count == 0 && !part && reading != null)
+            {
+                _slow.Remove(window);
+                if (reading.Join(15000) && answer != null) return answer;
+            }
+            return found;
+        }
+
+        /// <returns>Null when the window could not be read as a whole.</returns>
+        private List<Found> ReadAll(IntPtr window, IUIAutomationCondition condition)
         {
             var found = new List<Found>();
             try
@@ -112,15 +154,15 @@ namespace HacKey
             catch (COMException error)
             {
                 Log.Line("query " + Native.ClassOf(window) + ": " + error.Message);
-                // Some windows (the Services console) fail as a whole but answer one part at a time.
-                if (inParts && found.Count == 0)
-                    foreach (var child in Native.Children(window)) found.AddRange(Query(child, condition, false));
+                if (found.Count == 0) return null;
             }
             catch (ArgumentException) { }
             // The window closed while it was being read.
             catch (ObjectDisposedException) { }
             catch (InvalidOperationException) { }
             catch (TimeoutException) { Log.Line("query timed out: " + Native.ClassOf(window)); }
+            // Anything else from a program's accessibility code must not take HacKey down from this thread.
+            catch (Exception error) { Log.Line("query " + Native.ClassOf(window) + ": " + error.Message); }
             return found;
         }
 
