@@ -86,7 +86,7 @@ namespace HacKey
 
         private static Rect ToRect(tagRECT r) { return new Rect(r.left, r.top, r.right - r.left, r.bottom - r.top); }
 
-        private List<Found> Query(IntPtr window, IUIAutomationCondition condition)
+        private List<Found> Query(IntPtr window, IUIAutomationCondition condition, bool inParts = true)
         {
             var found = new List<Found>();
             try
@@ -109,8 +109,17 @@ namespace HacKey
                     catch (COMException) { }
                 }
             }
-            catch (COMException error) { Log.Line("query " + Native.ClassOf(window) + ": " + error.Message); }
+            catch (COMException error)
+            {
+                Log.Line("query " + Native.ClassOf(window) + ": " + error.Message);
+                // Some windows (the Services console) fail as a whole but answer one part at a time.
+                if (inParts && found.Count == 0)
+                    foreach (var child in Native.Children(window)) found.AddRange(Query(child, condition, false));
+            }
             catch (ArgumentException) { }
+            // The window closed while it was being read.
+            catch (ObjectDisposedException) { }
+            catch (InvalidOperationException) { }
             catch (TimeoutException) { Log.Line("query timed out: " + Native.ClassOf(window)); }
             return found;
         }

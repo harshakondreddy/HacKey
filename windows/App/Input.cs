@@ -137,6 +137,13 @@ namespace HacKey
             var restored = lifted.Where(now.Contains).ToList();
             Send(Restore(lifted, added, now.Contains));
             _lifted = new int[0];
+            // Let go between the look and the press: that release has gone by, so the key would stay down.
+            var after = held();
+            foreach (var vk in restored.Where(vk => !after.Contains(vk)).ToList())
+            {
+                Modifier(vk, false);
+                restored.Remove(vk);
+            }
             return restored;
         }
 

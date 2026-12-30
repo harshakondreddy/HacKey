@@ -108,6 +108,20 @@ namespace HacKey
 
         [DllImport("user32.dll")] private static extern bool EnumChildWindows(IntPtr parent, EnumProc callback, IntPtr data);
 
+        /// <summary>The visible windows directly inside this one.</summary>
+        public static List<IntPtr> Children(IntPtr window)
+        {
+            var list = new List<IntPtr>();
+            EnumChildWindows(window, (child, _) =>
+            {
+                if (GetParent(child) == window && IsWindowVisible(child)) list.Add(child);
+                return true;
+            }, IntPtr.Zero);
+            return list;
+        }
+
+        [DllImport("user32.dll")] private static extern IntPtr GetParent(IntPtr window);
+
         private static string NameOfProcess(int id)
         {
             var process = OpenProcess(0x1000, false, id);

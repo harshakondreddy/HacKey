@@ -202,7 +202,8 @@ namespace HacKey.E2E
                         int down = char.ToUpperInvariant(set.Letters()[2][0]);
                         int moved = Scrolled(codes[h][0], codes[h][1], down);
                         Expect(moved > 0, holds[h] + " + " + set + " did not scroll");
-                        Expect(Notes == "" && Sys.ForegroundTitle == "HacKey Fixture" && !Sys.InMenuMode, holds[h] + " + " + set + " typed '" + Notes + "' or opened something: " + Sys.ForegroundTitle);
+                        Expect(Notes == "" && Sys.ForegroundTitle == "HacKey Fixture" && !Sys.InMenuMode, holds[h] + " + " + set + " typed '" + Notes + "' or opened something: " + Sys.ForegroundTitle + ", menu " + Sys.InMenuMode
+                            + ", alt " + (Sys.GetAsyncKeyState(Alt) < 0) + ", shift " + (Sys.GetAsyncKeyState(Shift) < 0) + ", win " + (Sys.GetAsyncKeyState(Win) < 0));
                     }
             });
             Check("own scroll keys recorded, a clash refused, reset", () =>

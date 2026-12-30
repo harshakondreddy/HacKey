@@ -252,15 +252,16 @@ namespace HacKey.E2E
                 WaitFor(() => { var w = Sys.FindWindow(null, "HacKey"); return w != IntPtr.Zero && Sys.IsWindowVisible(w); }, 8000, "a click did not open the panel");
                 Shot("tray-panel");
                 // The same icon again closes it, and it stays closed.
-                icon = TrayIcon();
-                if (icon != null)
+                // Only for an icon on the taskbar itself: the panel lies over the hidden-icons flyout.
+                if (r.Y >= System.Windows.Forms.Screen.PrimaryScreen.WorkingArea.Bottom)
                 {
-                    r = icon.Current.BoundingRectangle;
                     Sys.Click((int)(r.X + r.Width / 2), (int)(r.Y + r.Height / 2));
                     Thread.Sleep(1200);
                     var again = Sys.FindWindow(null, "HacKey");
                     Expect(again == IntPtr.Zero || !Sys.IsWindowVisible(again), "a second click reopened the panel");
+                    Say("    (second click on the taskbar icon closed the panel)");
                 }
+                else Say("NOT TESTED second click on the tray icon: it is in the hidden-icons flyout");
                 Sys.Press(Esc);
                 Thread.Sleep(1000);
                 // Dismiss an overflow flyout left open, or it closes just as the right-click arrives.

@@ -38,6 +38,14 @@ jobs:
         run: |
           dotnet build windows/App -c Release
           dotnet build windows/e2e -c Release
+      # The HacKey icon on the taskbar itself, not in the hidden-icons flyout, where the image allows it.
+      - name: Show every notification icon
+        if: matrix.os == 'windows-2022'
+        run: |
+          Set-ItemProperty HKCU:\Software\Microsoft\Windows\CurrentVersion\Explorer EnableAutoTray 0 -Type DWord
+          Stop-Process -Name explorer -Force
+          Start-Sleep 8
+          if (-not (Get-Process explorer -ErrorAction SilentlyContinue)) { Start-Process explorer; Start-Sleep 8 }
       - name: End-to-end tests (the real exe, real keystrokes)
         timeout-minutes: 20
         run: |
@@ -214,12 +222,20 @@ jobs:
           $shared = "C:\Users\Public\hackey-test"
           New-Item -ItemType Directory $shared -Force | Out-Null
           Copy-Item download\HacKey-Setup.exe $shared
+          icacls $shared /grant 'Users:(OI)(CI)M' | Out-Null
           $user = [pscredential]::new("$env:COMPUTERNAME\hacktester", $password)
-          $run = Start-Process "$shared\HacKey-Setup.exe" -ArgumentList '--install', '--quiet' -Credential $user -LoadUserProfile -WorkingDirectory $shared -PassThru -Wait
+          $run = Start-Process "$shared\HacKey-Setup.exe" -ArgumentList '--install', '--quiet', '--log', "$shared\install.log" -Credential $user -LoadUserProfile -WorkingDirectory $shared -PassThru -Wait
           "exit code " + $run.ExitCode
-          if (-not (Test-Path C:\Users\hacktester\AppData\Local\Programs\HacKey\HacKey.exe)) { throw "not installed for the standard user" }
+          Get-Content "$shared\install.log" -ErrorAction SilentlyContinue
+          # The profile folder is not always named after the account.
+          $sid = (Get-LocalUser hacktester).SID.Value
+          $profile = (Get-ItemProperty "HKLM:\SOFTWARE\Microsoft\Windows NT\CurrentVersion\ProfileList\$sid").ProfileImagePath
+          "profile $profile"
+          Get-ChildItem C:\Users\*\AppData\Local\Programs\HacKey -Recurse -Force -ErrorAction SilentlyContinue | ForEach-Object FullName
+          if (-not (Test-Path "$profile\AppData\Local\Programs\HacKey\HacKey.exe")) { throw "not installed for the standard user" }
           "installed for a standard user"
       - name: Download, open, install, use, uninstall
+        if: ${{ !cancelled() }}
         timeout-minutes: 10
         run: |
           # As a browser leaves it, with SmartScreen switched on as it is on a home PC.
