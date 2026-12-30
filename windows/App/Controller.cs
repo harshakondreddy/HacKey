@@ -72,7 +72,15 @@ namespace HacKey
             SystemEvents.DisplaySettingsChanged += OnDisplayChanged;
             // Windows silently drops a hook that once answered too slowly; put them back now and then.
             // Never while keys are arriving: one on its way to the old hooks would slip past both.
-            _rehook.Tick += (s, e) => { if (_session.Mode == Mode.Idle && _router.Modifiers == Mods.None && QuietFor(2000)) InstallHooks(); };
+            // A mouse jiggler or a remote tool may never leave it quiet: after five skips, do it anyway.
+            int skipped = 0;
+            _rehook.Tick += (s, e) =>
+            {
+                if (_session.Mode != Mode.Idle || _router.Modifiers != Mods.None) return;
+                if (!QuietFor(2000) && ++skipped < 5) return;
+                skipped = 0;
+                InstallHooks();
+            };
             _rehook.Start();
             _deaf.Tick += (s, e) => CheckHooksHear();
             _deaf.Start();
@@ -386,7 +394,12 @@ namespace HacKey
             if (settings.CapsLockAsOption && !before.CapsLockAsOption || settings.CapsLockTogglesArrows && !before.CapsLockTogglesArrows)
                 CapitalsOff();
             _session.Settings = settings;
-            if (!SettingsFile.Save(settings, _settingsPath)) Log.Line("could not save settings");
+            if (!SettingsFile.Save(settings, _settingsPath))
+            {
+                Log.Line("could not save settings");
+                // Never let a change quietly be gone at the next start.
+                told = told ?? "HacKey could not save this setting: it will be lost when HacKey quits";
+            }
             if (SettingsChanged != null) _ui.BeginInvoke(SettingsChanged);
             if (told != null) Notify(told);
         }
