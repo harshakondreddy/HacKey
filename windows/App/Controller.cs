@@ -114,6 +114,7 @@ namespace HacKey
             // Caps Lock acting as Alt pressed Alt itself: nobody else will let it go.
             if (_router.CapsHeld) Input.Queue(() => Input.Modifier(Vk.LAlt, false));
             _router.Reset();
+            Input.Forget();
             _heldModifiers = new int[0];
             InstallHooks();
         }
@@ -221,13 +222,23 @@ namespace HacKey
                     if (release != null) Input.Modifier(release.Value, false);
                     if (send != null) Settle(Input.PressKey(send, held));
                 });
+            bool swallow = outcome.Swallow;
+            if (Vk.ModifierOf(vk) != Mods.None) Input.Heard(vk);
+            else if (alt != null) Input.Heard(Vk.LAlt);
+            // A key of the person's own while a modifier they hold is still up after a scroll: put it back first.
+            else if (down && !swallow && send == null && Input.AnyLifted)
+            {
+                var raw = _rawKey;
+                Input.Queue(() => Input.PressAgain(raw, held));
+                swallow = true;
+            }
             if (down && (before != Mode.Idle || outcome.Swallow))
                 Log.Line("key " + vk + " swallowed " + outcome.Swallow + ", mode " + _session.Mode + ", query '" + _session.Query + "', visible " + _session.Visible.Count);
             Apply(outcome.Effects);
             if (outcome.NewSettings != null) Update(outcome.NewSettings);
             if (outcome.Notice != null) Notify(outcome.Notice);
             if (outcome.RecordingChanged && SettingsChanged != null) _ui.BeginInvoke(SettingsChanged);
-            return outcome.Swallow;
+            return swallow;
         }
 
         private IntPtr Mouse(int code, IntPtr wParam, IntPtr lParam)
@@ -433,7 +444,7 @@ namespace HacKey
                         break;
                     case EffectKind.Scroll:
                         int dx = effect.Dx, dy = effect.Dy;
-                        Input.Queue(() => Settle(Input.Scroll(dx, dy, HeldNow)));
+                        Input.Queue(() => Input.Scroll(dx, dy, HeldNow));
                         break;
                     case EffectKind.AutoClick:
                         int version = effect.Index;

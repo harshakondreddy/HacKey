@@ -187,6 +187,18 @@ namespace HacKey.E2E
                 Sys.Up(Alt);
                 Thread.Sleep(300);
                 Expect(held > 0 && again > held && Notes == "", "held: " + held + " then " + again + " lines, typed '" + Notes + "'");
+                // Alt still held after a scroll is still Alt for everything else: Alt+F opens the File menu.
+                Point(_fixture.Long);
+                Sys.Down(Alt);
+                Sys.Press(Quote);
+                Thread.Sleep(500);
+                Sys.Press('F');
+                Sys.Up(Alt);
+                Thread.Sleep(700);
+                bool menu = Sys.InMenuMode;
+                Sys.Press(Esc);
+                Sys.Press(Esc);
+                Expect(menu, "Alt held after a scroll did not reach the next key");
                 InPanel(() => Flip("Scroll while typing", s => s.TypingScrollEnabled, false));
                 Expect(Scrolled(Alt, Quote) == 0, "still scrolls when off");
             });

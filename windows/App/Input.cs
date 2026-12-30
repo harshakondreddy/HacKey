@@ -116,11 +116,22 @@ namespace HacKey
             return lifted;
         }
 
-        /// <summary>Positive dy scrolls up, positive dx scrolls left. A held Ctrl must not turn it into a zoom.</summary>
-        public static List<int> Scroll(int dx, int dy, Func<IList<int>> held)
+        /// <summary>
+        /// Positive dy scrolls up, positive dx scrolls left. A held Ctrl must not turn it into a zoom, so held
+        /// modifiers are lifted, and left up: pressing them again straight away raced with the person letting
+        /// go, which lit the app's menu bar. They are pressed again only if another key follows while still held.
+        /// </summary>
+        public static void Scroll(int dx, int dy, Func<IList<int>> held)
         {
-            List<int> lifted, added;
-            var inputs = Lift(Mods.None, held(), out lifted, out added);
+            var lifted = held().Where(vk => !IsLifted(vk)).ToList();
+            var inputs = new List<Native.INPUT>();
+            if (lifted.Count > 0)
+            {
+                inputs.Add(Key(Vk.Mask, true));
+                inputs.Add(Key(Vk.Mask, false));
+                inputs.AddRange(lifted.Select(vk => Key(vk, false)));
+                _lifted = _lifted.Concat(lifted).ToArray();
+            }
             if (dy != 0) inputs.Add(Mouse(Wheel, dy));
             if (dx != 0) inputs.Add(Mouse(HWheel, -dx));
             if (Log.Path != null)
@@ -130,22 +141,22 @@ namespace HacKey
                 Log.Line("scroll " + dx + "," + dy + " at " + at.X + "," + at.Y + " over " + Native.ClassOf(Native.WindowFromPoint(at)) + ", lift [" + string.Join(",", lifted) + "]");
             }
             Send(inputs);
-            if (lifted.Count == 0) return lifted;
-            // Pressed again in the same instant, a lifted Ctrl can still count for the wheel turn: a zoom, or nothing.
-            Thread.Sleep(30);
-            var now = held();
-            var restored = lifted.Where(now.Contains).ToList();
-            Send(Restore(lifted, added, now.Contains));
+        }
+
+        public static bool AnyLifted { get { return _lifted.Length > 0; } }
+
+        /// <summary>The person has pressed or let go of this key themselves: Windows knows its state again.</summary>
+        public static void Heard(int vk) { _lifted = _lifted.Where(k => k != vk).ToArray(); }
+
+        public static void Forget() { _lifted = new int[0]; }
+
+        /// <summary>Presses again what is lifted and still held, then the key that needs them.</summary>
+        public static void PressAgain(int key, IList<int> held)
+        {
+            var inputs = _lifted.Where(held.Contains).Select(vk => Key(vk, true)).ToList();
             _lifted = new int[0];
-            // Let go between the look and the press: that release has gone by, so the key would stay down.
-            var after = held();
-            foreach (var vk in restored.Where(vk => !after.Contains(vk)).ToList())
-            {
-                Modifier(vk, false);
-                restored.Remove(vk);
-            }
-            Log.Line("scrolled: pressed again [" + string.Join(",", restored) + "], held [" + string.Join(",", after) + "]");
-            return restored;
+            inputs.Add(Key(key, true));
+            Send(inputs);
         }
 
         public static void MoveMouse(int x, int y)
