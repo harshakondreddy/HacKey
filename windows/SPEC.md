@@ -123,13 +123,19 @@ Covered on GitHub runners (screenshots in [docs/windows](../docs/windows/README.
 * Settings combinations, light and dark at three label sizes, high contrast, the Windows Settings
   app, install and uninstall, and random settings and key streams against the rules.
 * Windows Server 2025, Server 2022 and Windows 11 on ARM.
+* Every setting changed in the panel and then tried. System tools: Task Manager, Control Panel, Services,
+  Registry Editor, a console window, Paint, the Run dialog.
+* First install on a clean runner from the built download: SmartScreen ("Windows protected your PC",
+  More info, Run anyway), HacKey's install question, first run, uninstall. Also a quiet install by a
+  standard user.
 
 Not covered, needs a person at a real PC:
 
 * A physical keyboard and mouse.
 * Lock and unlock, sleep and resume (locking a runner ends its desktop session).
 * A normal (non-administrator) HacKey facing administrator windows: runners run everything elevated.
-* The UAC prompt, Start menu and notification flyouts, the welcome balloon.
+* The UAC prompt, Start menu and notification flyouts, the welcome balloon. SmartScreen was switched on by
+  policy on the runner; a home PC shows the same window.
 * Two monitors with different scaling. Microsoft Office, Teams and your own daily apps.
 
 The ARM runner opens its own WSL install window on a timer. A check it demonstrably interrupted

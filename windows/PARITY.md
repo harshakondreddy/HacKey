@@ -21,6 +21,17 @@ The feature-by-feature table with proofs is in [SPEC.md](SPEC.md#2-expectations-
 | The first keystroke after start could take about 1 s on a loaded ARM machine; Windows may then drop the keyboard hook without a word | code is compiled before the first key; hooks are put back after any slow answer | E: repeated window tests on all three runners |
 | Badges covered the first letters of links, small buttons and drop-down values, and landed on menu names | placed before the text; pushed badges avoid menus | U: APushedBadgeNeverLandsOnAMenuName · screenshots |
 | The panel opened with the Appearance box highlighted | nothing is selected on open | screenshots |
+| A very slow window (the Services console on Server 2025: about 193,000 elements, 2 minutes to read) held up labels in every app | each window gets a time limit; a slow one is read part by part, without the part that stays slow | E: Services |
+| A held scroll key stopped repeating while HacKey had the modifier lifted; a key let go mid-scroll could stay down | lifted keys still count as held; checked again after pressing | E: held scroll key |
+| A shortcut taken over by scrolling could be recorded and never fire | refused, or reset with a notice | U: AShortcutThatNowScrollsCannotBeRecorded |
+| An ordinary copy crashed when an administrator copy was running | shared objects grant the user | R |
+| Open at login ignored Run as administrator; its task stopped on battery and after 3 days | entry follows the switch; task made from XML | E: Run as administrator on and off |
+| Charger plugged in closed the labels and could leave Alt down | only sleep and resume recover | R |
+| Name search typed US punctuation on other layouts, and no digits on French | character comes from the key pressed; Shift+number types the digit | U: ShiftOnTheNumberRowTypesTheDigit |
+| "Turn off in" for one Store app turned off all of them | the hosted app's own name is used | R |
+| Continuous mode ended after a drop-down you cannot type into | only typing fields end it | R |
+| A second tray click reopened the panel | it closes | E: Server 2022, icon on the taskbar |
+| Setup-installed copy would ask SmartScreen again | the download mark is removed from the installed copy | E: first install |
 
 ## Mac bug history, checked against Windows
 
