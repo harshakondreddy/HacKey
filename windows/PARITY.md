@@ -26,6 +26,10 @@ The feature-by-feature table with proofs is in [SPEC.md](SPEC.md#2-expectations-
 | After a pause, the next key could slip through to the app while HacKey put its keyboard hooks back for no reason | hooks are taken for dropped only if still silent on a second look | E: keys typed slowly, with a pause before each |
 | As administrator the tray icon did not return after an Explorer restart; uninstall left the admin startup task; a standard account would have been switched to another user | message filter, elevated removal, refused for standard accounts | not reproducible on the runners |
 | A stalled update download blocked further checks; a settings file locked at startup was overwritten with defaults | two-minute limit; nothing is written over an unread file | U: AFileThatCannotBeReadIsNeverWrittenOver |
+| A late "came to the front" notice ended Click mode although the labelled app was still in front | the notice is checked against what is in front now | E: thirty Alt taps in a row |
+| Clicking with Alt held could press Alt again after release and light the menu bar | held keys are read on the thread that hears them | E: Alt+letters pick a label |
+| The first scan of a freshly started app could label only the taskbar | one more look before settling for that | E: first check of the run |
+| Tree views: badges covered the first letters of each name | badge sits before the name | screenshot: Registry Editor |
 | A shortcut taken over by scrolling could be recorded and never fire | refused, or reset with a notice | U: AShortcutThatNowScrollsCannotBeRecorded |
 | An ordinary copy crashed when an administrator copy was running | shared objects grant the user | R |
 | Open at login ignored Run as administrator; its task stopped on battery and after 3 days | entry follows the switch; task made from XML | E: Run as administrator on and off |

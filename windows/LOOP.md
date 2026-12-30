@@ -19,12 +19,11 @@ CI: .github/workflows/windows.yml on push. Logs: `gh api repos/harshakondreddy/H
 (screenshots are base64 between SHOT-BEGIN/SHOT-END; strip U+FEFF). Artifact zips are blocked here.
 Local: dotnet build windows/App, windows/e2e; dotnet test windows/tests.
 
-## State at 08:20 UTC 2026-12-30
-Green at cbc3c65: 18/18 jobs in both runs. Fixed since 05:00: menu bar lit after a held-key scroll; arrow
-layer dropping Shift/Ctrl after a scroll; a key leaking to the app after a pause (hooks reinstalled
-mid-keystroke); reinstall over a running copy; administrator-mode tray icon, standard account, uninstall
-task; update download timeout; unread settings file overwritten; "disabled in Task Manager".
+## State at 10:05 UTC 2026-12-30
+Green at 2910d18: 18/18 jobs in both runs. Since 08:20: tree badges; late foreground notices; click path read
+held keys off-thread; cold first scan.
 Open, needs the owner's decision: with "Run as administrator" + "Open at login", the elevated task runs an
 exe in a user-writable folder (README, "Run as administrator"). Options: leave and warn; drop elevated
 start at login; install the elevated copy under Program Files.
-Seen once, not explained: windows-11-arm lost Click mode while typing (b35170a); it now logs why.
+Seen once, not explained: a Shift key-down missing while a shortcut was recorded (Server 2025, d4c9c89);
+the test now says what was recorded.
