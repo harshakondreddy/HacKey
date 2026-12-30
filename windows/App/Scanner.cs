@@ -191,6 +191,8 @@ namespace HacKey
                 // A drop-down reports its chosen value as a list item inside it: the box already has a badge.
                 // Looking up a parent is a call into the other program, so only for the first few rows.
                 if (role == "Row" && rows++ < 30 && ParentType(t.Element) == ComboBox) continue;
+                // Only a drop-down you can type into ends continuous mode.
+                if (role == "ComboBox" && !CanType(t.Element)) role = "PopUp";
                 if (keepRole != null && !keepRole(role)) continue;
                 var title = t.Spot.Title;
                 if (title.Length == 0 && texts < 30)
@@ -203,6 +205,19 @@ namespace HacKey
             }
             Log.Line("window " + Native.ClassOf(window) + ": " + kept.Count + " in " + watch.ElapsedMilliseconds + "ms");
             return kept;
+        }
+
+        private bool CanType(IUIAutomationElement element)
+        {
+            try
+            {
+                if (element.FindFirst(Interop.UIAutomationClient.TreeScope.TreeScope_Children, _automation.CreatePropertyCondition(ControlType, Edit)) != null) return true;
+                // Has a value, and it can be written.
+                object hasValue = element.GetCurrentPropertyValue(30043), readOnly = element.GetCurrentPropertyValue(30046);
+                return true.Equals(hasValue) && !true.Equals(readOnly);
+            }
+            catch (COMException) { return true; }
+            catch (TimeoutException) { return true; }
         }
 
         private string TextInside(IUIAutomationElement element)

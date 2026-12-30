@@ -91,7 +91,25 @@ namespace HacKey
         /// <summary>Program name without ".exe", lower case. Cheap enough to ask from inside the keyboard hook.</summary>
         public static string ProgramOf(IntPtr window)
         {
-            var process = OpenProcess(0x1000, false, ProcessOf(window));
+            var name = NameOfProcess(ProcessOf(window));
+            if (name != "applicationframehost") return name;
+            // A Store app's window belongs to a shared frame: the app is the child that is someone else.
+            var frame = ProcessOf(window);
+            var hosted = 0;
+            EnumChildWindows(window, (child, _) =>
+            {
+                if (ProcessOf(child) == frame) return true;
+                hosted = ProcessOf(child);
+                return false;
+            }, IntPtr.Zero);
+            return hosted == 0 ? name : NameOfProcess(hosted);
+        }
+
+        [DllImport("user32.dll")] private static extern bool EnumChildWindows(IntPtr parent, EnumProc callback, IntPtr data);
+
+        private static string NameOfProcess(int id)
+        {
+            var process = OpenProcess(0x1000, false, id);
             if (process == IntPtr.Zero) return "";
             var name = new System.Text.StringBuilder(1024);
             int size = name.Capacity;

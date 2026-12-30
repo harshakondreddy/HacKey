@@ -70,11 +70,20 @@ namespace HacKey
             { Mods.Ctrl, Vk.LControl }, { Mods.Shift, Vk.LShift }, { Mods.Alt, Vk.LAlt }, { Mods.Win, Vk.LWin },
         };
 
+        /// <summary>
+        /// Held keys that are up for Windows only because they were lifted here. The router must not take them
+        /// for released: a scroll key held down repeats while they are.
+        /// </summary>
+        private static volatile int[] _lifted = new int[0];
+
+        public static bool IsLifted(int vk) { return Array.IndexOf(_lifted, vk) >= 0; }
+
         /// <summary>Lifts the held modifiers that are not wanted and presses the wanted ones that are missing.</summary>
         private static List<Native.INPUT> Lift(Mods wanted, IList<int> held, out List<int> lifted, out List<int> added)
         {
             lifted = held.Where(vk => (wanted & Vk.ModifierOf(vk)) == 0).ToList();
             added = KeyFor.Where(p => (wanted & p.Key) != 0 && !held.Any(vk => Vk.ModifierOf(vk) == p.Key)).Select(p => p.Value).ToList();
+            _lifted = lifted.ToArray();
             var inputs = new List<Native.INPUT>();
             if (lifted.Count > 0) { inputs.Add(Key(Vk.Mask, true)); inputs.Add(Key(Vk.Mask, false)); }
             inputs.AddRange(lifted.Select(vk => Key(vk, false)));
@@ -103,6 +112,7 @@ namespace HacKey
             inputs.Add(Key(combo.Code, false));
             inputs.AddRange(Restore(lifted, added, _ => true));
             Send(inputs);
+            _lifted = new int[0];
             return lifted;
         }
 
@@ -126,6 +136,7 @@ namespace HacKey
             var now = held();
             var restored = lifted.Where(now.Contains).ToList();
             Send(Restore(lifted, added, now.Contains));
+            _lifted = new int[0];
             return restored;
         }
 
@@ -176,6 +187,7 @@ namespace HacKey
             var now = held();
             var restored = lifted.Where(now.Contains).ToList();
             Send(Restore(lifted, added.Where(vk => !now.Contains(vk)).ToList(), now.Contains));
+            _lifted = new int[0];
             return restored;
         }
     }

@@ -88,8 +88,21 @@ namespace HacKey
             Log.Line("panel shown at " + Bounds + ", in front: " + (Native.GetForegroundWindow() == Handle));
         }
 
+        private int _lostAt = int.MinValue / 2;
+
+        /// <summary>
+        /// A click on the tray icon. Pressing on it already took the focus and closed an open panel, so
+        /// letting go must not open it again.
+        /// </summary>
+        public void ToggleFromTray()
+        {
+            if (!Visible && unchecked(Environment.TickCount - _lostAt) < 600) { _lostAt = int.MinValue / 2; return; }
+            Toggle();
+        }
+
         public void HidePanel(string why)
         {
+            if (why.StartsWith("lost focus to explorer")) _lostAt = Environment.TickCount;
             Log.Line("panel hidden: " + why);
             // A half-finished shortcut capture must not outlive the panel.
             _controller.Router.StartRecording(null);
@@ -269,7 +282,8 @@ namespace HacKey
                 Rebuild();
             });
             _y += Math.Max(label.PreferredHeight, S(28)) + S(8);
-            if (recording) Note(_controller.Router.RecordingHint ?? "Hold the modifiers, press up to 3 keys together, then let go.");
+            if (recording) Note(_controller.Router.RecordingHint ?? (slot == ShortcutSlot.ScrollUp || slot == ShortcutSlot.ScrollDown ? "Hold Ctrl, Alt or Win, press one key, then let go."
+                : "Hold the modifiers, press up to 3 keys together, then let go."));
         }
 
         private void SpeedRow()
@@ -427,7 +441,10 @@ namespace HacKey
 
         private void SetAdmin(bool on)
         {
+            bool atLogin = Windows10.OpensAtLogin;
             Change(s => s.RunAsAdmin = on);
+            // What starts at login has to start the way it is now wanted.
+            if (atLogin) SetLogin(true);
             RestartForAdmin();
         }
     }

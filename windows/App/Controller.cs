@@ -52,7 +52,7 @@ namespace HacKey
                 CharOf = CharOf,
                 CanActivate = CanActivate,
                 AppIgnored = () => Ignored(Native.ProgramOf(Native.GetForegroundWindow())),
-                StillDown = vk => (Native.GetAsyncKeyState(vk) & 0x8000) != 0,
+                StillDown = vk => Input.IsLifted(vk) || (Native.GetAsyncKeyState(vk) & 0x8000) != 0,
             };
             _ui.CreateControl();
             var handle = _ui.Handle; // BeginInvoke needs it
@@ -77,6 +77,7 @@ namespace HacKey
             _deaf.Start();
             _scanner.WarmUp();
             Warmup.Compile();
+            if (Settings.CapsLockAsOption || Settings.CapsLockTogglesArrows) CapitalsOff();
             if (Log.Path != null) WatchForStalls();
         }
 
@@ -99,13 +100,19 @@ namespace HacKey
         }
 
         private void OnSessionSwitch(object sender, SessionSwitchEventArgs e) { Guard(Recover); }
-        private void OnPowerChanged(object sender, PowerModeChangedEventArgs e) { Guard(Recover); }
+        private void OnPowerChanged(object sender, PowerModeChangedEventArgs e)
+        {
+            // Also raised for the charger and the battery level: nothing was missed then.
+            if (e.Mode != PowerModes.StatusChange) Guard(Recover);
+        }
         private void OnDisplayChanged(object sender, EventArgs e) { Guard(Cancel); }
 
         /// <summary>Lock screen or sleep: releases were missed and labels are stale.</summary>
         private void Recover()
         {
             Cancel();
+            // Caps Lock acting as Alt pressed Alt itself: nobody else will let it go.
+            if (_router.CapsHeld) Input.Queue(() => Input.Modifier(Vk.LAlt, false));
             _router.Reset();
             _heldModifiers = new int[0];
             InstallHooks();
@@ -175,6 +182,9 @@ namespace HacKey
 
         private bool _semicolonDown;
 
+        /// <summary>The key as Windows reported it, and what it is matched as.</summary>
+        private int _rawKey, _matchedKey;
+
         private int Translate(int vk, int scan, bool down)
         {
             // Decided on the press and kept until the release, whatever the modifiers do in between.
@@ -185,9 +195,11 @@ namespace HacKey
                         && Vk.IsPhysicalSemicolon(vk, scan, _router.Modifiers, Settings.TypingScrollUp, Settings.TypingScrollDown);
                 bool semicolon = _semicolonDown;
                 if (!down) _semicolonDown = false;
-                return semicolon ? Vk.Semicolon : vk;
+                _rawKey = vk;
+                return _matchedKey = semicolon ? Vk.Semicolon : vk;
             }
-            return Vk.Physical(vk, scan);
+            _rawKey = vk;
+            return _matchedKey = Vk.Physical(vk, scan);
         }
 
         private bool Handle(int vk, int scan, bool down)
@@ -281,29 +293,52 @@ namespace HacKey
             int unused;
             var layout = Native.GetKeyboardLayout(window == IntPtr.Zero ? 0 : Native.GetWindowThreadProcessId(window, out unused));
             // Never ToUnicode here: it would eat the dead keys the user is typing.
-            var c = Native.MapVirtualKeyEx((uint)vk, 2, layout) & 0xFFFF;
+            var typed = vk == _matchedKey ? _rawKey : vk;
+            var c = Native.MapVirtualKeyEx((uint)typed, 2, layout) & 0xFFFF;
             if (vk >= Vk.NumPad0 && vk <= Vk.NumPad0 + 9) return (vk - Vk.NumPad0).ToString();
             return c > 32 ? ((char)c).ToString() : c == 32 ? " " : Router.DefaultChar(vk);
         }
 
-        private static void Normalize(Settings settings)
+        /// <returns>What to tell the user, when a shortcut of theirs had to change.</returns>
+        private static string Normalize(Settings settings)
         {
+            var defaults = new Settings();
+            string told = null;
+            // A shortcut on keys that now scroll would never be seen again.
+            if (settings.TypingScrollTakes(settings.ClickPrimary))
+            {
+                settings.ClickPrimary = settings.ClickSecondary = defaults.ClickPrimary;
+                if (settings.TypingScrollTakes(settings.ClickPrimary))
+                {
+                    settings.TypingScrollUp = defaults.TypingScrollUp;
+                    settings.TypingScrollDown = defaults.TypingScrollDown;
+                }
+                told = "Scrolling uses those keys: Click is " + settings.ClickPrimary.Display + " again";
+            }
+            if (settings.TypingScrollTakes(settings.Scroll)) settings.Scroll = defaults.Scroll;
             // Scroll-while-typing was asked for explicitly, so the hidden second Click shortcut gives way.
             if (settings.TypingScrollTakes(settings.ClickSecondary)) settings.ClickSecondary = settings.ClickPrimary;
+            return told;
         }
 
         public void Update(Settings settings)
         {
-            Normalize(settings);
+            var told = Normalize(settings);
             Cancel();
             var before = _session.Settings;
             // Once Caps Lock is given another job there is no key left to switch capitals off with.
-            if ((settings.CapsLockAsOption && !before.CapsLockAsOption || settings.CapsLockTogglesArrows && !before.CapsLockTogglesArrows)
-                && (Native.GetKeyState(Vk.CapsLock) & 1) != 0)
-                Input.Queue(() => { Input.Modifier(Vk.CapsLock, true); Input.Modifier(Vk.CapsLock, false); });
+            if (settings.CapsLockAsOption && !before.CapsLockAsOption || settings.CapsLockTogglesArrows && !before.CapsLockTogglesArrows)
+                CapitalsOff();
             _session.Settings = settings;
             if (!SettingsFile.Save(settings, _settingsPath)) Log.Line("could not save settings");
             if (SettingsChanged != null) _ui.BeginInvoke(SettingsChanged);
+            if (told != null) Notify(told);
+        }
+
+        private static void CapitalsOff()
+        {
+            if ((Native.GetKeyState(Vk.CapsLock) & 1) != 0)
+                Input.Queue(() => { Input.Modifier(Vk.CapsLock, true); Input.Modifier(Vk.CapsLock, false); });
         }
 
         private void Notify(string text)

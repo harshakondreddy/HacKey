@@ -118,6 +118,9 @@ namespace HacKey.Core
             _recorded.Clear();
         }
 
+        /// <summary>Caps Lock is down and acting as Alt.</summary>
+        public bool CapsHeld { get { return _capsHeld; } }
+
         /// <summary>A click or wheel turn: whatever is held is part of a combination.</summary>
         public void PointerUsed() { _tap.Interrupt(); }
 
@@ -184,6 +187,8 @@ namespace HacKey.Core
             var character = CharOf(vk) ?? "";
             character = character.ToLowerInvariant();
             if (character == "-" && (mods & Mods.Shift) != 0) character = "_";
+            // French and others type digits with Shift: the key itself says which one.
+            if ((mods & Mods.Shift) != 0 && vk >= '0' && vk <= '9' && !(character.Length == 1 && char.IsDigit(character[0]))) character = ((char)vk).ToString();
             var latin = vk >= Vk.A && vk <= Vk.Z ? ((char)(vk + 32)).ToString() : character;
             var press = new KeyPress(character, vk, mods, repeat, _down.Where(k => k != vk).ToList(), latin);
             _down.Add(vk);
@@ -286,6 +291,7 @@ namespace HacKey.Core
             else if (!combo.IsSafeGlobalShortcut) reason = "Hold Ctrl, Alt, Win or Shift with it, and use at most " + KeyCombo.MaxKeys + " other keys.";
             else if (typing && (combo.Extra.Length != 0 || (combo.Modifiers & ~Mods.Shift) == 0)) reason = "Use one key with Ctrl, Alt or Win.";
             else if (others.Any(o => o.Conflicts(combo))) reason = combo.Display + " clashes with another HacKey shortcut.";
+            else if (!typing && current.TypingScrollTakes(combo)) reason = combo.Display + " already scrolls while typing.";
             _recorded.Clear();
             outcome.RecordingChanged = true;
             if (reason != null) { RecordingHint = reason; return; }

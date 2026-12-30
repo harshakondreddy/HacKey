@@ -88,19 +88,48 @@ namespace HacKey
             }
         }
 
+        // Asking about the task starts a program, far too slow to do on the keyboard hook's thread every time.
+        private static volatile object _opensAtLogin;
+
         public static bool OpensAtLogin
         {
             get
             {
+                var known = _opensAtLogin;
+                if (known != null) return (bool)known;
+                bool opens;
                 using (var key = Registry.CurrentUser.OpenSubKey(RunKey))
-                    if (key != null && key.GetValue("HacKey") != null) return true;
-                return Schtasks("/query /tn " + Task) == 0;
+                    opens = key != null && key.GetValue("HacKey") != null;
+                opens = opens || Schtasks("/query /tn " + Task) == 0;
+                _opensAtLogin = opens;
+                return opens;
             }
+        }
+
+        /// <summary>
+        /// Made from XML: the plain command leaves Windows' defaults, which skip the task on battery and end
+        /// HacKey after three days.
+        /// </summary>
+        private static int CreateTask()
+        {
+            var user = System.Security.SecurityElement.Escape(WindowsIdentity.GetCurrent().Name);
+            var file = Path.Combine(Path.GetTempPath(), "HacKey-task.xml");
+            File.WriteAllText(file, "<?xml version=\"1.0\" encoding=\"UTF-16\"?>"
+                + "<Task version=\"1.2\" xmlns=\"http://schemas.microsoft.com/windows/2004/02/mit/task\">"
+                + "<Triggers><LogonTrigger><UserId>" + user + "</UserId></LogonTrigger></Triggers>"
+                + "<Principals><Principal id=\"Author\"><UserId>" + user + "</UserId><LogonType>InteractiveToken</LogonType><RunLevel>HighestAvailable</RunLevel></Principal></Principals>"
+                + "<Settings><MultipleInstancesPolicy>IgnoreNew</MultipleInstancesPolicy><DisallowStartIfOnBatteries>false</DisallowStartIfOnBatteries>"
+                + "<StopIfGoingOnBatteries>false</StopIfGoingOnBatteries><ExecutionTimeLimit>PT0S</ExecutionTimeLimit></Settings>"
+                + "<Actions Context=\"Author\"><Exec><Command>" + System.Security.SecurityElement.Escape(Application.ExecutablePath) + "</Command></Exec></Actions></Task>",
+                System.Text.Encoding.Unicode);
+            try { return Schtasks("/create /f /tn " + Task + " /xml \"" + file + "\""); }
+            finally { File.Delete(file); }
         }
 
         /// <summary>Returns why it failed, or null. An administrator start needs a scheduled task: Run cannot elevate.</summary>
         public static string SetOpensAtLogin(bool on, bool asAdmin)
         {
+            _opensAtLogin = null;
             var path = "\"" + Application.ExecutablePath + "\"";
             try
             {
@@ -112,7 +141,7 @@ namespace HacKey
                     if (!on) return null;
                     if (asAdmin && Elevated)
                     {
-                        if (Schtasks("/create /f /sc onlogon /rl highest /tn " + Task + " /tr \"\\\"" + Application.ExecutablePath + "\\\"\"") != 0)
+                        if (CreateTask() != 0)
                             return "Windows would not create the startup task.";
                     }
                     else key.SetValue("HacKey", path);

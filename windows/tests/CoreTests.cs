@@ -656,6 +656,27 @@ public class RouterTests
     Outcome Down(Router r, int vk, int scan = 0) => r.Key(vk, scan, true, _time += 0.01);
     Outcome Up(Router r, int vk, int scan = 0) => r.Key(vk, scan, false, _time += 0.01);
 
+    [Fact] public void AShortcutThatNowScrollsCannotBeRecorded()
+    {
+        var r = New(new Settings { TypingScrollEnabled = true, TypingScrollHold = ScrollHold.CtrlAlt, TypingScrollKeys = KeySet.Ijkl });
+        r.StartRecording(ShortcutSlot.Click);
+        Down(r, Vk.LControl); Down(r, Vk.LAlt); Down(r, Vk.K);
+        var outcome = Up(r, Vk.K);
+        Assert.Null(outcome.NewSettings);
+        Assert.Contains("scrolls", r.RecordingHint);
+    }
+
+    [Theory, InlineData("&", '1'), InlineData("é", '2'), InlineData("à", '0')]
+    public void ShiftOnTheNumberRowTypesTheDigit(string unshifted, char key)
+    {
+        var r = New();
+        r.CharOf = vk => vk == key ? unshifted : null;
+        r.Session.Activate(Mode.Click, true);
+        r.Session.Load(new[] { new Item("Windows " + key, "Button", "aa"), new Item("Other", "Button", "as") });
+        Down(r, Vk.LShift); Down(r, key); Up(r, key);
+        Assert.Equal(key.ToString(), r.Session.Query);
+    }
+
     void Activate(Router r)
     {
         Down(r, Vk.LControl); Down(r, Vk.LShift); Down(r, Vk.K);

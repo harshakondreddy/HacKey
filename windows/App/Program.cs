@@ -1,3 +1,5 @@
+using System.Security.Principal;
+using System.Security.AccessControl;
 using System;
 using System.Collections.Generic;
 using System.Diagnostics;
@@ -23,6 +25,23 @@ namespace HacKey
         {
             int i = Array.IndexOf(args, name);
             return i >= 0 && i + 1 < args.Length ? args[i + 1] : null;
+        }
+
+        // A copy running as administrator would otherwise lock out the same user's ordinary copy, which must
+        // still be able to tell it to show its panel or to quit.
+        private static Mutex OwnMutex(string name, out bool created)
+        {
+            var security = new MutexSecurity();
+            security.AddAccessRule(new MutexAccessRule(WindowsIdentity.GetCurrent().User, MutexRights.FullControl, AccessControlType.Allow));
+            return new Mutex(true, name, out created, security);
+        }
+
+        private static EventWaitHandle OwnEvent(string name)
+        {
+            var security = new EventWaitHandleSecurity();
+            security.AddAccessRule(new EventWaitHandleAccessRule(WindowsIdentity.GetCurrent().User, EventWaitHandleRights.FullControl, AccessControlType.Allow));
+            bool created;
+            return new EventWaitHandle(false, EventResetMode.AutoReset, name, out created, security);
         }
 
         [STAThread]
@@ -55,9 +74,9 @@ namespace HacKey
 
             // One copy per user session; a second start opens the first one's panel.
             bool first;
-            using (var mutex = new Mutex(true, @"Local\HacKey", out first))
-            using (var show = new EventWaitHandle(false, EventResetMode.AutoReset, @"Local\HacKey.show"))
-            using (var quit = new EventWaitHandle(false, EventResetMode.AutoReset, @"Local\HacKey.quit"))
+            using (var mutex = OwnMutex(@"Local\HacKey", out first))
+            using (var show = OwnEvent(@"Local\HacKey.show"))
+            using (var quit = OwnEvent(@"Local\HacKey.quit"))
             {
                 if (args.Contains("--after-update") || args.Contains("--restart"))
                     first = first || Wait(mutex);
@@ -120,7 +139,13 @@ namespace HacKey
             menu.Items.Add("Check for Updates", null, (s, e) => CheckForUpdates());
             menu.Items.Add("Quit HacKey", null, (s, e) => Quit());
             _tray = new NotifyIcon { Icon = Icon.ExtractAssociatedIcon(Application.ExecutablePath), Text = "HacKey", Visible = true, ContextMenuStrip = menu };
-            _tray.MouseClick += (s, e) => { if (e.Button == MouseButtons.Left) _panel.Toggle(); };
+            _tray.MouseClick += (s, e) => { if (e.Button == MouseButtons.Left) _panel.ToggleFromTray(); };
+            // Administrator was asked for after "Open at login": make the startup entry one that elevates.
+            var admin = _controller.Settings.RunAsAdmin && Windows10.Elevated;
+            System.Threading.Tasks.Task.Run(() =>
+            {
+                if (Windows10.OpensAtLogin && admin) Windows10.SetOpensAtLogin(true, true);
+            });
             _controller.Start();
             // No permission to ask for on Windows: say once that HacKey is here, instead of a silent icon.
             if (!_controller.Settings.WelcomeShown)
@@ -171,6 +196,7 @@ namespace HacKey
         {
             if (_updating) return;
             _updating = true;
+            _tray.Text = "HacKey: checking for updates";
             try
             {
                 var release = await Updater.Check();
@@ -181,7 +207,11 @@ namespace HacKey
             {
                 MessageBox.Show(error.Message, "Could not update HacKey");
             }
-            finally { _updating = false; }
+            finally
+            {
+                _updating = false;
+                _tray.Text = "HacKey";
+            }
         }
 
         private void Quit()

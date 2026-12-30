@@ -80,6 +80,17 @@ namespace HacKey.E2E
 
         private static int Caret { get { return _fixture.On(() => _fixture.Notes.SelectionStart); } }
 
+        private static string TaskXml()
+        {
+            var ask = new ProcessStartInfo("schtasks.exe", "/query /tn HacKey /xml") { UseShellExecute = false, RedirectStandardOutput = true, RedirectStandardError = true, CreateNoWindow = true };
+            using (var process = Process.Start(ask))
+            {
+                var text = process.StandardOutput.ReadToEnd();
+                process.WaitForExit();
+                return process.ExitCode == 0 ? text : "";
+            }
+        }
+
         private static void Labels() { Scanned(() => Sys.Press(Ctrl, Shift, 'K')); }
 
         private static void ToggleTests()
@@ -161,6 +172,21 @@ namespace HacKey.E2E
                 }
                 Say("    (lines per press: " + string.Join(", ", lines) + ")");
                 Expect(lines.Zip(lines.Skip(1), (a, b) => a <= b).All(x => x) && lines[3] > lines[0] && lines[1] > 0, "speeds: " + string.Join(", ", lines));
+                // Held down, the key repeats while HacKey has Alt lifted for the wheel: it must go on scrolling.
+                _fixture.Do(() => { _fixture.Long.Select(0, 0); _fixture.Long.ScrollToCaret(); });
+                Point(_fixture.Long);
+                Sys.Down(Alt);
+                for (int i = 0; i < 20; i++) Sys.Down(Quote);
+                Sys.Up(Quote);
+                Thread.Sleep(1500);
+                int held = _fixture.TopLine;
+                Sys.Press(Quote);
+                Sys.Press(Quote);
+                Thread.Sleep(700);
+                int again = _fixture.TopLine;
+                Sys.Up(Alt);
+                Thread.Sleep(300);
+                Expect(held > 0 && again > held && Notes == "", "held: " + held + " then " + again + " lines, typed '" + Notes + "'");
                 InPanel(() => Flip("Scroll while typing", s => s.TypingScrollEnabled, false));
                 Expect(Scrolled(Alt, Quote) == 0, "still scrolls when off");
             });
@@ -285,7 +311,15 @@ namespace HacKey.E2E
             {
                 OpenPanel();
                 Flip("Run as administrator", s => s.RunAsAdmin, true);
+                // Open at login then follows the choice: a task that neither battery nor time ends.
+                Use("Open at login");
+                WaitFor(() => TaskXml().Contains("HighestAvailable"), 10000, "no administrator task: " + RunValue());
+                var xml = TaskXml();
+                Expect(xml.Contains("<ExecutionTimeLimit>PT0S<") && xml.Contains("<DisallowStartIfOnBatteries>false<"), xml);
                 Flip("Run as administrator", s => s.RunAsAdmin, false);
+                WaitFor(() => RunValue() != null && TaskXml() == "", 10000, "still starts elevated");
+                Use("Open at login");
+                WaitFor(() => RunValue() == null, 8000, "startup entry left behind");
                 Expect(!_hackey.HasExited && PanelOpen, "HacKey or its panel went away");
                 ClosePanel();
             });

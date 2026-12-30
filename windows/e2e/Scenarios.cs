@@ -251,6 +251,16 @@ namespace HacKey.E2E
                 Sys.Click((int)(r.X + r.Width / 2), (int)(r.Y + r.Height / 2));
                 WaitFor(() => { var w = Sys.FindWindow(null, "HacKey"); return w != IntPtr.Zero && Sys.IsWindowVisible(w); }, 8000, "a click did not open the panel");
                 Shot("tray-panel");
+                // The same icon again closes it, and it stays closed.
+                icon = TrayIcon();
+                if (icon != null)
+                {
+                    r = icon.Current.BoundingRectangle;
+                    Sys.Click((int)(r.X + r.Width / 2), (int)(r.Y + r.Height / 2));
+                    Thread.Sleep(1200);
+                    var again = Sys.FindWindow(null, "HacKey");
+                    Expect(again == IntPtr.Zero || !Sys.IsWindowVisible(again), "a second click reopened the panel");
+                }
                 Sys.Press(Esc);
                 Thread.Sleep(1000);
                 // Dismiss an overflow flyout left open, or it closes just as the right-click arrives.
