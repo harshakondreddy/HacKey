@@ -109,6 +109,9 @@ windows/
 | Exclusive full-screen games | No window can draw over them | Borderless full screen works |
 | Ctrl+Alt is also AltGr on some layouts | Windows treats them alike | Change the second shortcut in the panel |
 
+After a scroll while typing, Windows keeps seeing the held modifiers as up until you press another key
+or let go. A mouse Ctrl-click made while still holding Ctrl straight after a Ctrl+Alt scroll is a plain click.
+
 ## 5. What the runners cover, and what they cannot
 
 Covered on GitHub runners (screenshots in [docs/windows](../docs/windows/README.md)):

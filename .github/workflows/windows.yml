@@ -38,6 +38,13 @@ jobs:
         run: |
           dotnet build windows/App -c Release
           dotnet build windows/e2e -c Release
+      # This image opens a "WSL is not installed" console on a timer, over whatever is being tested.
+      - name: Keep the runner's WSL window away
+        if: runner.arch == 'ARM64'
+        run: |
+          $key = 'HKLM:\SOFTWARE\Microsoft\Windows NT\CurrentVersion\Image File Execution Options\wsl.exe'
+          New-Item $key -Force | Out-Null
+          Set-ItemProperty $key Debugger 'C:\Windows\System32\systray.exe'
       # The HacKey icon on the taskbar itself, not in the hidden-icons flyout, where the image allows it.
       - name: Show every notification icon
         if: matrix.os == 'windows-2022'

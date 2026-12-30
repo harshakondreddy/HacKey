@@ -22,7 +22,7 @@ The feature-by-feature table with proofs is in [SPEC.md](SPEC.md#2-expectations-
 | Badges covered the first letters of links, small buttons and drop-down values, and landed on menu names | placed before the text; pushed badges avoid menus | U: APushedBadgeNeverLandsOnAMenuName · screenshots |
 | The panel opened with the Appearance box highlighted | nothing is selected on open | screenshots |
 | A very slow window (the Services console on Server 2025: about 193,000 elements, 2 minutes to read) held up labels in every app | each window gets a time limit; a slow one is read part by part, without the part that stays slow | E: Services |
-| A held scroll key stopped repeating while HacKey had the modifier lifted; a key let go mid-scroll could stay down | lifted keys still count as held; checked again after pressing | E: held scroll key |
+| Scrolling with Alt held could light the app's menu bar, or leave a key down, when let go at the wrong moment | held keys stay lifted after a scroll; pressed again only for a following key | E: every pair of held keys, held scroll key, Alt+F after a scroll |
 | A shortcut taken over by scrolling could be recorded and never fire | refused, or reset with a notice | U: AShortcutThatNowScrollsCannotBeRecorded |
 | An ordinary copy crashed when an administrator copy was running | shared objects grant the user | R |
 | Open at login ignored Run as administrator; its task stopped on battery and after 3 days | entry follows the switch; task made from XML | E: Run as administrator on and off |
