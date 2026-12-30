@@ -271,6 +271,8 @@ namespace HacKey.E2E
             });
             Check("turned off in the app you came from, then on again", () =>
             {
+                // The panel names whatever was in front last: the fixture, not a window of the runner's.
+                Fresh();
                 InPanel(() => Flip("Turn off in hackeye2e", s => s.IgnoredApps.Contains("hackeye2e"), true));
                 NoScan(() => Sys.Press(Ctrl, Shift, 'K'));
                 InPanel(() => Flip("Turn off in hackeye2e", s => s.IgnoredApps.Contains("hackeye2e"), false));

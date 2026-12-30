@@ -71,10 +71,12 @@ namespace HacKey.E2E
                             Say("    prompt at " + step + ": " + description);
                             Shot("prompt-" + Prompts.Count + "-" + step);
                         }
-                        Say("    pressing " + answer.Current.Name);
+                        var pressed = answer.Current.Name;
+                        Say("    pressing " + pressed);
                         Push(answer);
                         Thread.Sleep(2000);
-                        if (refuse != null) return;
+                        // SmartScreen's own "More info" and "Run anyway" come before HacKey's question.
+                        if (pressed == "Cancel") return;
                     }
                     catch (ElementNotAvailableException) { }
                 }
@@ -142,11 +144,14 @@ namespace HacKey.E2E
             }, false);
             Check("the shortcut works right after installing", () =>
             {
+                Expect(InstalledRunning(), "the installed copy is not running");
                 Fresh();
-                Sys.Press(Ctrl, Shift, ' ');
-                Thread.Sleep(2500);
+                Sys.Press(Ctrl, Shift, 'K');
+                Thread.Sleep(3000);
                 Shot("first-labels");
-                Sys.Press(Esc);
+                Sys.Type("alpha");
+                Sys.Press(Enter);
+                Got("click:Alpha Button");
             }, false);
             Check("no firewall rule was added", () =>
             {
