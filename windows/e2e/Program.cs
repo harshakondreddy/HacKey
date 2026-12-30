@@ -44,6 +44,7 @@ namespace HacKey.E2E
                 ClearTheDesktop();
                 new Thread(() => { while (true) { CloseStrays(); Thread.Sleep(500); } }) { IsBackground = true }.Start();
                 _fixture = Fixture.Start();
+                KeyTap.Start();
                 Func<string, bool> wanted = mode => only.Split(',').Contains(mode);
                 if (only == "all" || only == "fixture") FixtureTests();
                 if (only == "all" || wanted("stress")) StressTests();
@@ -136,6 +137,7 @@ namespace HacKey.E2E
             File.Delete(_log);
             _hackey = Process.Start(_exe, Arguments);
             WaitFor(() => ReadLog().Contains("ready"), 20000, "HacKey did not start");
+            KeyTap.Reinstall();
             Thread.Sleep(800);
         }
 
@@ -282,6 +284,7 @@ namespace HacKey.E2E
                 Say("FAIL " + name + ": " + error.Message + " (in front: " + Sys.ForegroundTitle + ")");
                 Say("    | fixture: notes '" + Notes + "', long text at line " + _fixture.TopLine + "; HacKey running: " + (_hackey != null && !_hackey.HasExited)
                     + "; wheel [" + string.Join(", ", _fixture.Wheel.ToArray()) + "]");
+                Say("    | system: " + KeyTap.Recent);
                 lock (_fixture.Messages) Say("    | keys: " + string.Join(", ", _fixture.Messages.ToArray()));
                 var lines = ReadLog().Split('\n').Where(l => !l.Contains("target\t")).ToArray();
                 foreach (var line in lines.Skip(Math.Max(0, lines.Length - 40))) Say("    | " + line.TrimEnd());

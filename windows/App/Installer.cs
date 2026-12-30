@@ -54,6 +54,9 @@ namespace HacKey
         {
             try
             {
+                // Empty for a program started for another account without that account's surroundings: never
+                // "install" next to wherever it was started from.
+                if (!Path.IsPathRooted(Folder)) return "Windows did not say where this account keeps its programs.";
                 Directory.CreateDirectory(Folder);
                 if (!RunningInstalled)
                 {

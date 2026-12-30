@@ -224,7 +224,7 @@ jobs:
           Copy-Item download\HacKey-Setup.exe $shared
           icacls $shared /grant 'Users:(OI)(CI)M' | Out-Null
           $user = [pscredential]::new("$env:COMPUTERNAME\hacktester", $password)
-          $run = Start-Process "$shared\HacKey-Setup.exe" -ArgumentList '--install', '--quiet', '--log', "$shared\install.log" -Credential $user -LoadUserProfile -WorkingDirectory $shared -PassThru -Wait
+          $run = Start-Process "$shared\HacKey-Setup.exe" -ArgumentList '--install', '--quiet', '--log', "$shared\install.log" -Credential $user -LoadUserProfile -UseNewEnvironment -WorkingDirectory $shared -PassThru -Wait
           "exit code " + $run.ExitCode
           Get-Content "$shared\install.log" -ErrorAction SilentlyContinue
           # The profile folder is not always named after the account.
