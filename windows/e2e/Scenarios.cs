@@ -243,6 +243,26 @@ namespace HacKey.E2E
         private static void TrayTests()
         {
             Start();
+            // Ends the whole desktop shell: only ever on a throwaway runner.
+            if (Environment.GetEnvironmentVariable("GITHUB_ACTIONS") == "true")
+                Check("after Explorer restarts: the icon is back, and the taskbar is labelled again", () =>
+                {
+                    var old = Process.GetProcessesByName("explorer").Select(p => p.Id).ToArray();
+                    foreach (var shell in Process.GetProcessesByName("explorer")) { shell.Kill(); shell.WaitForExit(5000); }
+                    Func<bool> taskbar = () => Sys.FindWindow("Shell_TrayWnd", null) != IntPtr.Zero && Process.GetProcessesByName("explorer").Any(p => !old.Contains(p.Id));
+                    var watch = Stopwatch.StartNew();
+                    while (!taskbar() && watch.ElapsedMilliseconds < 10000) Thread.Sleep(500);
+                    if (!taskbar()) Process.Start("explorer.exe");
+                    WaitFor(taskbar, 30000, "Explorer did not come back");
+                    Thread.Sleep(6000);
+                    Fresh();
+                    Expect(Show().Any(s => s.Role == "TaskbarItem"), "the new taskbar has no labels");
+                    Sys.Press(Esc);
+                    Thread.Sleep(500);
+                    Fresh();
+                    Expect(TrayIcon() != null, "the HacKey icon did not come back");
+                    Sys.Press(Esc);
+                }, false);
             Check("the tray icon: click opens the panel, right-click shows the menu, Quit quits", () =>
             {
                 var icon = TrayIcon();
