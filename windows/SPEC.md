@@ -61,7 +61,7 @@ the Windows app is expected to do for every Mac feature, and how each point is c
 | Appearance System / Light / Dark | Same, follows the Windows app theme | E2E screenshot |
 | Label size Small / Medium / Large | Same, scaled with display DPI | E2E screenshot |
 | Caps Lock works as Option (hidutil) | Caps Lock works as Alt, inside HacKey's keyboard hook: nothing to undo after quitting | E2E |
-| Open at login | `HKCU\…\Run`, or a scheduled task when running as administrator | E2E |
+| Open at login | `HKCU\…\Run`, always without administrator rights | E2E |
 | Turn off in the app you were just using | Same, by program name | Unit, E2E |
 | Restore defaults (keeps the ignored apps) | Same | E2E |
 | Check for Updates | Same, from releases tagged `win-v*`; the Mac release feed is left alone | Unit, E2E (local feed, test build) |

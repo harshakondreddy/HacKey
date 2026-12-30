@@ -46,7 +46,9 @@ The end-to-end tests type and click for real: run them on a machine you are not 
 
 ## Run as administrator
 
-Off by default, and only for administrator accounts. With **Open at login** also on, Windows starts HacKey
-elevated at sign-in without asking. HacKey lives in a folder your own account can write to, so any program
-running as you could replace `HacKey.exe` and be started as administrator. Leave one of the two off if that
-matters on your PC.
+Off by default, and only for administrator accounts. It is needed to click in windows that run as
+administrator. Windows asks you to confirm each time.
+
+**Open at login** always starts HacKey without administrator rights. To get them after signing in, quit
+HacKey and open it again. HacKey lives in a folder your own programs can write to, so starting it elevated
+without asking would hand administrator rights to any of them.

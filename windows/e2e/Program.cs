@@ -732,7 +732,7 @@ namespace HacKey.E2E
             {
                 Use("Open at login");
                 WaitFor(() => RunValue() != null, 8000, "no startup entry");
-                Expect(RunValue().Contains("HacKey.exe"), RunValue());
+                Expect(RunValue().Contains("HacKey.exe") && RunValue().EndsWith("--login"), RunValue());
                 Use("Open at login");
                 WaitFor(() => RunValue() == null, 8000, "startup entry left behind");
             }, false);

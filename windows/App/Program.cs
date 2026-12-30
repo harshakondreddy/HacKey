@@ -131,8 +131,10 @@ namespace HacKey
         {
             _args = args;
             _controller = new Controller(settingsPath);
-            // Asked for administrator: start again elevated. Saying no in the Windows prompt carries on as usual.
-            if (_controller.Settings.RunAsAdmin && !Windows10.Elevated && Windows10.CanElevate && !args.Contains("--restart") && Restart(true))
+            // Asked for administrator: start again elevated, but never on its own at sign-in. Saying no in the
+            // Windows prompt carries on as usual.
+            if (_controller.Settings.RunAsAdmin && !Windows10.Elevated && Windows10.CanElevate
+                && !args.Contains("--restart") && !args.Contains(Windows10.AtLogin) && Restart(true))
             {
                 Relaunched = true;
                 return;
@@ -147,12 +149,9 @@ namespace HacKey
             // As administrator, Explorer's "the taskbar is new" would be blocked, and the icon lost with it.
             Native.ChangeWindowMessageFilter(Native.RegisterWindowMessage("TaskbarCreated"), 1);
             _tray.MouseClick += (s, e) => { if (e.Button == MouseButtons.Left) _panel.ToggleFromTray(); };
-            // Administrator was asked for after "Open at login": make the startup entry one that elevates.
-            var admin = _controller.Settings.RunAsAdmin && Windows10.Elevated;
-            System.Threading.Tasks.Task.Run(() =>
-            {
-                if (Windows10.OpensAtLogin && admin) Windows10.SetOpensAtLogin(true, true);
-            });
+            // A task from an earlier build still starts HacKey elevated: make it an ordinary startup entry.
+            if (Windows10.Elevated)
+                System.Threading.Tasks.Task.Run(() => { if (Windows10.HasElevatedTask) Windows10.SetOpensAtLogin(true); });
             _controller.Start();
             if (Environment.GetCommandLineArgs().Contains("--welcome")) _panel.BeginInvoke((Action)(() => { if (!_panel.Visible) _panel.Toggle(); }));
             // No permission to ask for on Windows: say once that HacKey is here, instead of a silent icon.

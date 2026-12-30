@@ -73,7 +73,7 @@ namespace HacKey
                 Log.Line("installed to " + Target);
                 // A startup entry must follow the program to where it now lives.
                 using (var run = Registry.CurrentUser.OpenSubKey(@"Software\Microsoft\Windows\CurrentVersion\Run", true))
-                    if (run != null && run.GetValue("HacKey") != null) run.SetValue("HacKey", "\"" + Target + "\"");
+                    if (run != null && run.GetValue("HacKey") != null) run.SetValue("HacKey", Windows10.LoginCommand(Target));
                 return null;
             }
             catch (Exception error)
@@ -124,7 +124,7 @@ namespace HacKey
                     MessageBoxButtons.OKCancel, MessageBoxIcon.Question) != DialogResult.OK) return 1;
             AskRunningCopyToQuit();
             // An administrator startup task takes administrator rights to remove: ask, rather than leave it behind.
-            if (Windows10.SetOpensAtLogin(false, false) != null && !quiet)
+            if (Windows10.SetOpensAtLogin(false) != null && !quiet)
             {
                 try { Process.Start(new ProcessStartInfo("schtasks.exe", "/delete /f /tn HacKey") { Verb = "runas", UseShellExecute = true, WindowStyle = ProcessWindowStyle.Hidden }); }
                 catch (System.ComponentModel.Win32Exception error) { Log.Line("startup task left: " + error.Message); }

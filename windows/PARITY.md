@@ -32,7 +32,7 @@ The feature-by-feature table with proofs is in [SPEC.md](SPEC.md#2-expectations-
 | Tree views: badges covered the first letters of each name | badge sits before the name | screenshot: Registry Editor |
 | A shortcut taken over by scrolling could be recorded and never fire | refused, or reset with a notice | U: AShortcutThatNowScrollsCannotBeRecorded |
 | An ordinary copy crashed when an administrator copy was running | shared objects grant the user | R |
-| Open at login ignored Run as administrator; its task stopped on battery and after 3 days | entry follows the switch; task made from XML | E: Run as administrator on and off |
+| Starting elevated at sign-in would run a program any of the user's programs can replace | Open at login is never elevated; a task from an earlier build is turned into an ordinary entry | E: Run as administrator on and off; an elevated startup task from an earlier build |
 | Charger plugged in closed the labels and could leave Alt down | only sleep and resume recover | R |
 | Name search typed US punctuation on other layouts, and no digits on French | character comes from the key pressed; Shift+number types the digit | U: ShiftOnTheNumberRowTypesTheDigit |
 | "Turn off in" for one Store app turned off all of them | the hosted app's own name is used | R |

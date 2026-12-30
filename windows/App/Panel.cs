@@ -372,7 +372,7 @@ namespace HacKey
             Section("General");
             PickRow("Label size", All<LabelSize>(), l => l.ToString(), settings.LabelSize, v => Change(s => s.LabelSize = v));
             SwitchRow("Open at login", null, Windows10.OpensAtLogin, SetLogin);
-            SwitchRow("Run as administrator", "Needed to click in windows that run as administrator. Windows asks you to confirm.", settings.RunAsAdmin, SetAdmin);
+            SwitchRow("Run as administrator", "To click in windows that run as administrator. Windows asks you to confirm. At sign-in HacKey starts without it: quit and open it again.", settings.RunAsAdmin, SetAdmin);
             var app = _controller.LastApp;
             if (app != null)
                 SwitchRow("Turn off in " + app, null, settings.IgnoredApps.Contains(app), on => Change(s => { if (on) s.IgnoredApps.Add(app); else s.IgnoredApps.Remove(app); }));
@@ -427,7 +427,7 @@ namespace HacKey
 
         private void SetLogin(bool on)
         {
-            var problem = Windows10.SetOpensAtLogin(on, _controller.Settings.RunAsAdmin);
+            var problem = Windows10.SetOpensAtLogin(on);
             if (problem != null)
             {
                 _prompting = true;
@@ -441,10 +441,7 @@ namespace HacKey
 
         private void SetAdmin(bool on)
         {
-            bool atLogin = Windows10.OpensAtLogin;
             Change(s => s.RunAsAdmin = on);
-            // What starts at login has to start the way it is now wanted.
-            if (atLogin) SetLogin(true);
             RestartForAdmin();
         }
     }

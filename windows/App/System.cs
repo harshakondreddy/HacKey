@@ -129,53 +129,38 @@ namespace HacKey
                 bool opens;
                 using (var key = Registry.CurrentUser.OpenSubKey(RunKey))
                     opens = key != null && key.GetValue("HacKey") != null && !DisabledInTaskManager;
-                opens = opens || Schtasks("/query /tn " + Task) == 0;
+                opens = opens || HasElevatedTask;
                 _opensAtLogin = opens;
                 return opens;
             }
         }
 
-        /// <summary>
-        /// Made from XML: the plain command leaves Windows' defaults, which skip the task on battery and end
-        /// HacKey after three days.
-        /// </summary>
-        private static int CreateTask()
-        {
-            var user = System.Security.SecurityElement.Escape(WindowsIdentity.GetCurrent().Name);
-            var file = Path.Combine(Path.GetTempPath(), "HacKey-task.xml");
-            File.WriteAllText(file, "<?xml version=\"1.0\" encoding=\"UTF-16\"?>"
-                + "<Task version=\"1.2\" xmlns=\"http://schemas.microsoft.com/windows/2004/02/mit/task\">"
-                + "<Triggers><LogonTrigger><UserId>" + user + "</UserId></LogonTrigger></Triggers>"
-                + "<Principals><Principal id=\"Author\"><UserId>" + user + "</UserId><LogonType>InteractiveToken</LogonType><RunLevel>HighestAvailable</RunLevel></Principal></Principals>"
-                + "<Settings><MultipleInstancesPolicy>IgnoreNew</MultipleInstancesPolicy><DisallowStartIfOnBatteries>false</DisallowStartIfOnBatteries>"
-                + "<StopIfGoingOnBatteries>false</StopIfGoingOnBatteries><ExecutionTimeLimit>PT0S</ExecutionTimeLimit></Settings>"
-                + "<Actions Context=\"Author\"><Exec><Command>" + System.Security.SecurityElement.Escape(Application.ExecutablePath) + "</Command></Exec></Actions></Task>",
-                System.Text.Encoding.Unicode);
-            try { return Schtasks("/create /f /tn " + Task + " /xml \"" + file + "\""); }
-            finally { File.Delete(file); }
-        }
+        /// <summary>Marks the start made at sign-in, which never asks for administrator rights.</summary>
+        public const string AtLogin = "--login";
 
-        /// <summary>Returns why it failed, or null. An administrator start needs a scheduled task: Run cannot elevate.</summary>
-        public static string SetOpensAtLogin(bool on, bool asAdmin)
+        public static string LoginCommand(string exe) { return "\"" + exe + "\" " + AtLogin; }
+
+        /// <summary>
+        /// Earlier builds could start HacKey elevated at sign-in through a scheduled task. That is gone: the
+        /// program sits where any of the user's own programs could replace it. This finds a task left behind.
+        /// </summary>
+        public static bool HasElevatedTask { get { return Schtasks("/query /tn " + Task) == 0; } }
+
+        /// <summary>Returns why it failed, or null. Always an ordinary start, without administrator rights.</summary>
+        public static string SetOpensAtLogin(bool on)
         {
             _opensAtLogin = null;
-            var path = "\"" + Application.ExecutablePath + "\"";
             try
             {
                 using (var key = Registry.CurrentUser.CreateSubKey(RunKey))
                 {
                     key.DeleteValue("HacKey", false);
-                    if (Schtasks("/query /tn " + Task) == 0 && Schtasks("/delete /f /tn " + Task) != 0)
+                    if (HasElevatedTask && Schtasks("/delete /f /tn " + Task) != 0)
                         return "The administrator startup task can only be removed while HacKey runs as administrator.";
                     if (!on) return null;
                     using (var approved = Registry.CurrentUser.OpenSubKey(ApprovedKey, true))
                         if (approved != null) approved.DeleteValue("HacKey", false);
-                    if (asAdmin && Elevated)
-                    {
-                        if (CreateTask() != 0)
-                            return "Windows would not create the startup task.";
-                    }
-                    else key.SetValue("HacKey", path);
+                    key.SetValue("HacKey", LoginCommand(Application.ExecutablePath));
                 }
                 return null;
             }

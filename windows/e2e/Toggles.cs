@@ -346,16 +346,29 @@ namespace HacKey.E2E
             {
                 OpenPanel();
                 Flip("Run as administrator", s => s.RunAsAdmin, true);
-                // Open at login then follows the choice: a task that neither battery nor time ends.
+                // Open at login never follows it: an ordinary startup entry, and no task.
                 Use("Open at login");
-                WaitFor(() => TaskXml().Contains("HighestAvailable"), 10000, "no administrator task: " + RunValue());
-                var xml = TaskXml();
-                Expect(xml.Contains("<ExecutionTimeLimit>PT0S<") && xml.Contains("<DisallowStartIfOnBatteries>false<"), xml);
+                WaitFor(() => RunValue() != null, 10000, "no startup entry");
+                Expect(RunValue().Contains("--login") && TaskXml() == "", "starts elevated at sign-in: " + RunValue() + TaskXml());
                 Flip("Run as administrator", s => s.RunAsAdmin, false);
-                WaitFor(() => RunValue() != null && TaskXml() == "", 10000, "still starts elevated");
                 Use("Open at login");
                 WaitFor(() => RunValue() == null, 8000, "startup entry left behind");
                 Expect(!_hackey.HasExited && PanelOpen, "HacKey or its panel went away");
+                ClosePanel();
+            });
+            Check("an elevated startup task from an earlier build becomes an ordinary entry", () =>
+            {
+                Stop();
+                using (var made = Process.Start(new ProcessStartInfo("schtasks.exe", "/create /f /tn HacKey /sc onlogon /rl highest /tr \"" + _exe + "\"") { UseShellExecute = false, CreateNoWindow = true }))
+                    made.WaitForExit();
+                Expect(TaskXml() != "", "could not set up the old task");
+                File.Delete(_log);
+                _hackey = Process.Start(_exe, Arguments);
+                WaitFor(() => TaskXml() == "" && RunValue() != null && RunValue().Contains("--login"), 20000, "still starts elevated: " + RunValue());
+                Fresh();
+                OpenPanel();
+                Use("Open at login");
+                WaitFor(() => RunValue() == null, 8000, "startup entry left behind");
                 ClosePanel();
             });
             Check("changes are still there after quitting and starting again", () =>

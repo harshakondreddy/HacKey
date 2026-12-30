@@ -23,9 +23,7 @@ Local: dotnet build windows/App, windows/e2e; dotnet test windows/tests.
 Green at f5a9dd2: 18/18 jobs in both runs, including 20 Alt-held picks and 40 Alt-held scrolls in a row on
 each OS. Since 10:05: routine hook reinstall no longer starved by constant input; a setting that cannot be
 saved is said on screen.
-Open, needs the owner's decision: with "Run as administrator" + "Open at login", the elevated task runs an
-exe in a user-writable folder (README, "Run as administrator"). Options: leave and warn; drop elevated
-start at login; install the elevated copy under Program Files.
+Decided by the owner, 14:35 UTC: no elevated start at sign-in (done).
 Seen once, not explained: a Shift key-down missing while a shortcut was recorded (Server 2025, d4c9c89).
 Not covered: a real PC (physical keyboard and mouse, lock and sleep, UAC, mixed DPI, Office/Teams,
 Start and notification flyouts, Windows 10/11 x64 desktop).
