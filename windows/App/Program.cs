@@ -132,7 +132,7 @@ namespace HacKey
             _args = args;
             _controller = new Controller(settingsPath);
             // Asked for administrator: start again elevated. Saying no in the Windows prompt carries on as usual.
-            if (_controller.Settings.RunAsAdmin && !Windows10.Elevated && !args.Contains("--restart") && Restart(true))
+            if (_controller.Settings.RunAsAdmin && !Windows10.Elevated && Windows10.CanElevate && !args.Contains("--restart") && Restart(true))
             {
                 Relaunched = true;
                 return;
@@ -144,6 +144,8 @@ namespace HacKey
             menu.Items.Add("Check for Updates", null, (s, e) => CheckForUpdates());
             menu.Items.Add("Quit HacKey", null, (s, e) => Quit());
             _tray = new NotifyIcon { Icon = Icon.ExtractAssociatedIcon(Application.ExecutablePath), Text = "HacKey", Visible = true, ContextMenuStrip = menu };
+            // As administrator, Explorer's "the taskbar is new" would be blocked, and the icon lost with it.
+            Native.ChangeWindowMessageFilter(Native.RegisterWindowMessage("TaskbarCreated"), 1);
             _tray.MouseClick += (s, e) => { if (e.Button == MouseButtons.Left) _panel.ToggleFromTray(); };
             // Administrator was asked for after "Open at login": make the startup entry one that elevates.
             var admin = _controller.Settings.RunAsAdmin && Windows10.Elevated;
@@ -192,6 +194,12 @@ namespace HacKey
             if (!wanted)
             {
                 _tray.ShowBalloonTip(5000, "HacKey", "Quit and open HacKey again to run without administrator rights.", ToolTipIcon.Info);
+                return;
+            }
+            if (!Windows10.CanElevate)
+            {
+                _tray.ShowBalloonTip(8000, "HacKey", "Only an administrator account can run HacKey as administrator.", ToolTipIcon.Info);
+                _controller.Change(s => s.RunAsAdmin = false);
                 return;
             }
             if (Restart(true)) Quit();

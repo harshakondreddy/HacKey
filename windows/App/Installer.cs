@@ -123,7 +123,12 @@ namespace HacKey
             if (!quiet && MessageBox.Show("Remove HacKey from this PC? Your settings are kept.", "Uninstall HacKey",
                     MessageBoxButtons.OKCancel, MessageBoxIcon.Question) != DialogResult.OK) return 1;
             AskRunningCopyToQuit();
-            Windows10.SetOpensAtLogin(false, false);
+            // An administrator startup task takes administrator rights to remove: ask, rather than leave it behind.
+            if (Windows10.SetOpensAtLogin(false, false) != null && !quiet)
+            {
+                try { Process.Start(new ProcessStartInfo("schtasks.exe", "/delete /f /tn HacKey") { Verb = "runas", UseShellExecute = true, WindowStyle = ProcessWindowStyle.Hidden }); }
+                catch (System.ComponentModel.Win32Exception error) { Log.Line("startup task left: " + error.Message); }
+            }
             if (File.Exists(Shortcut)) File.Delete(Shortcut);
             Registry.CurrentUser.DeleteSubKey(Key, false);
             // This process may be the installed exe: delete the files once it has gone. Only HacKey's own

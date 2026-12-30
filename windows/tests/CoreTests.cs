@@ -603,6 +603,16 @@ public class SettingsTests
         Assert.Equal("{ broken", File.ReadAllText(path + ".invalid"));
     }
 
+    [Fact] public void AFileThatCannotBeReadIsNeverWrittenOver()
+    {
+        var path = TempFile();
+        File.WriteAllText(path, "mine");
+        using (new FileStream(path, FileMode.Open, FileAccess.ReadWrite, FileShare.None))
+            Assert.True(SettingsFile.Load(path).WelcomeShown);
+        Assert.False(SettingsFile.Save(new Settings(), path));
+        Assert.Equal("mine", File.ReadAllText(path));
+    }
+
     [Fact] public void ScrollWhileTyping()
     {
         var s = new Settings { TypingScrollHold = ScrollHold.CtrlAlt };

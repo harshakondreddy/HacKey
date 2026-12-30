@@ -33,6 +33,10 @@ namespace HacKey
         [StructLayout(LayoutKind.Sequential)] public struct INPUT { public uint type; public INPUTUNION u; }
 
         [StructLayout(LayoutKind.Sequential)] public struct LASTINPUTINFO { public int cbSize, dwTime; }
+
+        [DllImport("user32.dll", CharSet = CharSet.Unicode)] public static extern uint RegisterWindowMessage(string name);
+        [DllImport("user32.dll")] public static extern bool ChangeWindowMessageFilter(uint message, uint flag);
+        [DllImport("advapi32.dll")] public static extern bool GetTokenInformation(IntPtr token, int kind, out int information, int length, out int needed);
         [DllImport("user32.dll")] public static extern bool GetLastInputInfo(ref LASTINPUTINFO info);
         [DllImport("user32.dll", SetLastError = true)] public static extern IntPtr SetWindowsHookEx(int id, HookProc proc, IntPtr module, uint thread);
         [DllImport("user32.dll")] public static extern bool AllowSetForegroundWindow(int process);

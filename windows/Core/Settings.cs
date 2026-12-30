@@ -313,10 +313,22 @@ namespace HacKey.Core
                 Save(defaults, path);
                 return defaults;
             }
-            string text;
-            try { text = File.ReadAllText(path); }
-            catch (IOException) { return new Settings(); }
-            catch (UnauthorizedAccessException) { return new Settings(); }
+            string text = null;
+            // Antivirus or a backup tool can hold the file for a moment.
+            for (int attempt = 0; attempt < 5 && text == null; attempt++)
+            {
+                if (attempt > 0) System.Threading.Thread.Sleep(200);
+                try { text = File.ReadAllText(path); }
+                catch (IOException) { }
+                catch (UnauthorizedAccessException) { }
+            }
+            if (text == null)
+            {
+                // The person's choices are still in there: run on the defaults, and write nothing over them.
+                lock (Unread) Unread.Add(path);
+                return new Settings { WelcomeShown = true };
+            }
+            lock (Unread) Unread.Remove(path);
             try { return Settings.FromJson(text); }
             catch (FormatException)
             {
@@ -331,8 +343,11 @@ namespace HacKey.Core
             }
         }
 
+        private static readonly HashSet<string> Unread = new HashSet<string>();
+
         public static bool Save(Settings settings, string path)
         {
+            lock (Unread) if (Unread.Contains(path)) return false;
             try
             {
                 Directory.CreateDirectory(Path.GetDirectoryName(Path.GetFullPath(path)));

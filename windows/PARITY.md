@@ -24,6 +24,8 @@ The feature-by-feature table with proofs is in [SPEC.md](SPEC.md#2-expectations-
 | A very slow window (the Services console on Server 2025: about 193,000 elements, 2 minutes to read) held up labels in every app | each window gets a time limit; a slow one is read part by part, without the part that stays slow | E: Services |
 | Scrolling with Alt held could light the app's menu bar, or leave a key down, when let go at the wrong moment | held keys stay lifted after a scroll; pressed again only for a following key | E: every pair of held keys, held scroll key, Alt+F after a scroll |
 | After a pause, the next key could slip through to the app while HacKey put its keyboard hooks back for no reason | hooks are taken for dropped only if still silent on a second look | E: keys typed slowly, with a pause before each |
+| As administrator the tray icon did not return after an Explorer restart; uninstall left the admin startup task; a standard account would have been switched to another user | message filter, elevated removal, refused for standard accounts | not reproducible on the runners |
+| A stalled update download blocked further checks; a settings file locked at startup was overwritten with defaults | two-minute limit; nothing is written over an unread file | U: AFileThatCannotBeReadIsNeverWrittenOver |
 | A shortcut taken over by scrolling could be recorded and never fire | refused, or reset with a notice | U: AShortcutThatNowScrollsCannotBeRecorded |
 | An ordinary copy crashed when an administrator copy was running | shared objects grant the user | R |
 | Open at login ignored Run as administrator; its task stopped on battery and after 3 days | entry follows the switch; task made from XML | E: Run as administrator on and off |

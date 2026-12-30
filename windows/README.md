@@ -43,3 +43,10 @@ dotnet build windows/e2e -c Release
 ```
 
 The end-to-end tests type and click for real: run them on a machine you are not using.
+
+## Run as administrator
+
+Off by default, and only for administrator accounts. With **Open at login** also on, Windows starts HacKey
+elevated at sign-in without asking. HacKey lives in a folder your own account can write to, so any program
+running as you could replace `HacKey.exe` and be started as administrator. Leave one of the two off if that
+matters on your PC.

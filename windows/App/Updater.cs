@@ -33,7 +33,14 @@ namespace HacKey
             using (var client = new WebClient())
             {
                 client.Headers[HttpRequestHeader.UserAgent] = "HacKey";
-                return await client.DownloadDataTaskAsync(new Uri(url));
+                var download = client.DownloadDataTaskAsync(new Uri(url));
+                // A stalled connection would otherwise hold "checking for updates" until HacKey is restarted.
+                if (await Task.WhenAny(download, Task.Delay(TimeSpan.FromMinutes(2))) != download)
+                {
+                    client.CancelAsync();
+                    throw new TimeoutException("The download took too long. Check the connection and try again.");
+                }
+                return await download;
             }
         }
 

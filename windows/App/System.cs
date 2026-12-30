@@ -76,6 +76,35 @@ namespace HacKey
             }
         }
 
+        /// <summary>
+        /// An administrator account running without the rights: Windows can raise it. A standard account would be
+        /// asked for another account's password, and HacKey would then run as that person, with their settings.
+        /// </summary>
+        public static bool CanElevate
+        {
+            get
+            {
+                using (var identity = WindowsIdentity.GetCurrent())
+                {
+                    int kind, needed;
+                    // TokenElevationType; 3 is "limited".
+                    return Native.GetTokenInformation(identity.Token, 18, out kind, sizeof(int), out needed) && kind == 3;
+                }
+            }
+        }
+
+        // Task Manager's "Disabled" is noted here; the Run entry itself stays.
+        private const string ApprovedKey = @"Software\Microsoft\Windows\CurrentVersion\Explorer\StartupApproved\Run";
+
+        private static bool DisabledInTaskManager
+        {
+            get
+            {
+                using (var key = Registry.CurrentUser.OpenSubKey(ApprovedKey))
+                    return key != null && key.GetValue("HacKey") is byte[] state && state.Length > 0 && (state[0] & 1) != 0;
+            }
+        }
+
         private const string RunKey = @"Software\Microsoft\Windows\CurrentVersion\Run";
         private const string Task = "HacKey";
 
@@ -99,7 +128,7 @@ namespace HacKey
                 if (known != null) return (bool)known;
                 bool opens;
                 using (var key = Registry.CurrentUser.OpenSubKey(RunKey))
-                    opens = key != null && key.GetValue("HacKey") != null;
+                    opens = key != null && key.GetValue("HacKey") != null && !DisabledInTaskManager;
                 opens = opens || Schtasks("/query /tn " + Task) == 0;
                 _opensAtLogin = opens;
                 return opens;
@@ -139,6 +168,8 @@ namespace HacKey
                     if (Schtasks("/query /tn " + Task) == 0 && Schtasks("/delete /f /tn " + Task) != 0)
                         return "The administrator startup task can only be removed while HacKey runs as administrator.";
                     if (!on) return null;
+                    using (var approved = Registry.CurrentUser.OpenSubKey(ApprovedKey, true))
+                        if (approved != null) approved.DeleteValue("HacKey", false);
                     if (asAdmin && Elevated)
                     {
                         if (CreateTask() != 0)
