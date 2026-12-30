@@ -8,40 +8,16 @@ using HacKey.Core;
 
 namespace HacKey
 {
-    /// <summary>An on/off switch that is still a check box to screen readers and keyboards.</summary>
-    internal sealed class Switch : CheckBox
-    {
-        public Color Track, Accent;
-
-        public Switch() { SetStyle(ControlStyles.UserPaint | ControlStyles.AllPaintingInWmPaint | ControlStyles.OptimizedDoubleBuffer, true); }
-
-        protected override void OnPaint(PaintEventArgs e)
-        {
-            var g = e.Graphics;
-            g.Clear(BackColor);
-            g.SmoothingMode = SmoothingMode.AntiAlias;
-            var r = new RectangleF(1, 1, Width - 3, Height - 3);
-            using (var path = new GraphicsPath())
-            {
-                path.AddArc(r.X, r.Y, r.Height, r.Height, 90, 180);
-                path.AddArc(r.Right - r.Height, r.Y, r.Height, r.Height, 270, 180);
-                path.CloseFigure();
-                using (var brush = new SolidBrush(Checked ? Accent : Track)) g.FillPath(brush, path);
-                if (Focused && ShowFocusCues) using (var pen = new Pen(ForeColor, 1)) g.DrawPath(pen, path);
-            }
-            float knob = r.Height - 4;
-            g.FillEllipse(Brushes.White, Checked ? r.Right - knob - 2 : r.X + 2, r.Y + 2, knob, knob);
-        }
-    }
-
     /// <summary>The panel opened from the notification-area icon.</summary>
     internal sealed class Panel : Form
     {
         private readonly Controller _controller;
         public Action CheckForUpdates, Quit, RestartForAdmin;
         private double _scale = 1;
-        private bool _dark, _prompting;
-        private Color _back, _card, _text, _faint, _accent;
+        private bool _prompting;
+        private Theme _theme;
+        private readonly List<KeyValuePair<int, string>> _icons = new List<KeyValuePair<int, string>>();
+        private static readonly Bitmap Logo = LoadLogo();
         private readonly System.Windows.Forms.Panel _body = new System.Windows.Forms.Panel { AutoScroll = true, Dock = DockStyle.Fill };
         private int _y;
 
@@ -65,6 +41,17 @@ namespace HacKey
         protected override CreateParams CreateParams
         {
             get { var p = base.CreateParams; p.ExStyle |= 0x80; p.ClassStyle |= 0x20000; return p; }
+        }
+
+        private static Bitmap LoadLogo()
+        {
+            using (var icon = Program.AppIcon(new Size(64, 64))) return icon.ToBitmap();
+        }
+
+        protected override void OnHandleCreated(EventArgs e)
+        {
+            base.OnHandleCreated(e);
+            Theme.RoundWindow(Handle);
         }
 
         private int S(int value) { return (int)Math.Round(value * _scale); }
@@ -136,41 +123,25 @@ namespace HacKey
             base.OnFormClosing(e);
         }
 
-        private Font Px(float size, FontStyle style = FontStyle.Regular) { return new Font("Segoe UI", (float)(size * _scale), style, GraphicsUnit.Pixel); }
-
-        private void Colours()
-        {
-            var appearance = _controller.Settings.Appearance;
-            _dark = appearance == AppearanceMode.Dark || appearance == AppearanceMode.System && Windows10.DarkTheme;
-            _back = _dark ? Color.FromArgb(32, 32, 32) : Color.FromArgb(243, 243, 243);
-            _card = _dark ? Color.FromArgb(45, 45, 45) : Color.White;
-            _text = _dark ? Color.White : Color.FromArgb(26, 26, 26);
-            _faint = _dark ? Color.FromArgb(190, 190, 190) : Color.FromArgb(75, 75, 75);
-            _accent = Color.FromArgb(0, 103, 192);
-            if (SystemInformation.HighContrast)
-            {
-                _back = _card = SystemColors.Window;
-                _text = _faint = SystemColors.WindowText;
-                _accent = SystemColors.Highlight;
-            }
-        }
+        private Font Px(float size, FontStyle style = FontStyle.Regular) { return new Font(Theme.TextFont, (float)(size * _scale), style, GraphicsUnit.Pixel); }
 
         public void Rebuild()
         {
-            Colours();
+            var appearance = _controller.Settings.Appearance;
+            _theme = new Theme(appearance == AppearanceMode.Dark || appearance == AppearanceMode.System && Windows10.DarkTheme);
             var scroll = _body.AutoScrollPosition;
             SuspendLayout();
             _body.SuspendLayout();
             foreach (var old in _body.Controls.Cast<Control>().ToList()) { _body.Controls.Remove(old); old.Dispose(); }
             _body.AutoScrollPosition = System.Drawing.Point.Empty;
-            BackColor = _back;
-            _body.BackColor = _back;
+            BackColor = _theme.Back;
+            _body.BackColor = _theme.Back;
             Build();
             _body.ResumeLayout();
             ResumeLayout();
             _body.AutoScrollPosition = new System.Drawing.Point(0, -scroll.Y);
             // Or a dark panel gets a white scroll bar.
-            Native.SetWindowTheme(_body.Handle, _dark && !SystemInformation.HighContrast ? "DarkMode_Explorer" : "Explorer", null);
+            Native.SetWindowTheme(_body.Handle, _theme.Dark && !_theme.Contrast ? "DarkMode_Explorer" : "Explorer", null);
         }
 
         private Label AddLabel(string text, Font font, Color colour, int x, int width, Color back)
@@ -185,33 +156,38 @@ namespace HacKey
         private void Section(string title)
         {
             _y += S(10);
-            var head = AddLabel(title.ToUpperInvariant(), Px(11, FontStyle.Bold), _faint, 20, 300, _back);
+            var head = AddLabel(title.ToUpperInvariant(), Px(11, FontStyle.Bold), _theme.Faint, 16, 300, _theme.Back);
             _y += head.PreferredHeight + S(4);
             _cardTop = _y;
-            _y += S(8);
+            _y += S(10);
+            _icons.Clear();
         }
 
         private void EndSection()
         {
-            _y += S(6);
-            var card = new System.Windows.Forms.Panel { BackColor = _card, Bounds = new Rectangle(S(12), _cardTop, S(332), _y - _cardTop) };
+            _y += S(4);
+            var card = new Card(_theme, _scale, _icons.Select(i => new KeyValuePair<int, string>(i.Key - _cardTop, i.Value)).ToList())
+                { Bounds = new Rectangle(S(12), _cardTop, S(332), _y - _cardTop) };
             _body.Controls.Add(card);
             card.SendToBack();
         }
 
+        /// <summary>A glyph from Windows' icon font beside the row that starts here.</summary>
+        private void RowIcon(string glyph) { _icons.Add(new KeyValuePair<int, string>(_y - S(1), glyph)); }
+
         private void Note(string text)
         {
-            var label = AddLabel(text, Px(12), _faint, 24, 304, _card);
-            _y += label.PreferredHeight + S(6);
+            var label = AddLabel(text, Px(12), _theme.Faint, 22, 312, _theme.Card);
+            _y += label.PreferredHeight + S(8);
         }
 
-        private void SwitchRow(string title, string caption, bool on, Action<bool> set)
+        private void SwitchRow(string icon, string title, string caption, bool on, Action<bool> set)
         {
-            var label = AddLabel(title, Px(14), _text, 24, 250, _card);
+            RowIcon(icon);
+            var label = AddLabel(title, Px(14), _theme.Text, 54, 230, _theme.Card);
             var box = new Switch
             {
-                Checked = on, Text = title, AccessibleName = title, BackColor = _card, ForeColor = _text,
-                Track = _dark ? Color.FromArgb(110, 110, 110) : Color.FromArgb(160, 160, 160), Accent = _accent,
+                Checked = on, Text = title, AccessibleName = title, BackColor = _theme.Card, Theme = _theme,
                 Bounds = new Rectangle(S(292), _y, S(40), S(20)),
             };
             box.CheckedChanged += (s, e) => Deferred(() => set(box.Checked));
@@ -219,10 +195,10 @@ namespace HacKey
             _y += Math.Max(label.PreferredHeight, S(20)) + S(2);
             if (caption != null)
             {
-                var note = AddLabel(caption, Px(12), _faint, 24, 258, _card);
+                var note = AddLabel(caption, Px(12), _theme.Faint, 54, 230, _theme.Card);
                 _y += note.PreferredHeight;
             }
-            _y += S(8);
+            _y += S(10);
         }
 
         /// <summary>Saving rebuilds the panel, which must wait until the control's own event has finished.</summary>
@@ -230,32 +206,25 @@ namespace HacKey
 
         private void Change(Action<Settings> edit) { _controller.Change(edit); }
 
-        private Button NewButton(string text, int x, int width, Color back)
+        private Button NewButton(string text, int x, int width, Color behind)
         {
-            var button = new Button
+            var button = new RoundButton(_theme, (float)(4 * _scale))
             {
-                Text = text, Font = Px(13), ForeColor = _text, BackColor = _dark ? Color.FromArgb(62, 62, 62) : Color.FromArgb(232, 232, 232),
-                FlatStyle = FlatStyle.Flat, Bounds = new Rectangle(S(x), _y, S(width), S(28)), UseMnemonic = false,
+                Text = text, Font = Px(13), ForeColor = _theme.Text, BackColor = behind,
+                Bounds = new Rectangle(S(x), _y, S(width), S(30)), UseMnemonic = false,
             };
-            button.FlatAppearance.BorderSize = 0;
-            if (SystemInformation.HighContrast)
-            {
-                button.BackColor = SystemColors.Window;
-                button.ForeColor = SystemColors.WindowText;
-                button.FlatAppearance.BorderSize = 1;
-            }
             _body.Controls.Add(button);
             return button;
         }
 
-        private void PickRow<T>(string title, IList<T> values, Func<T, string> name, T current, Action<T> set, Color? behind = null, string says = null)
+        private void PickRow<T>(string icon, string title, IList<T> values, Func<T, string> name, T current, Action<T> set, string says = null)
         {
-            var label = AddLabel(title, Px(14), _text, 24, 150, behind ?? _card);
-            var combo = new ComboBox
+            RowIcon(icon);
+            var label = AddLabel(title, Px(14), _theme.Text, 54, 115, _theme.Card);
+            var combo = new Drop(_theme, (float)(4 * _scale))
             {
-                DropDownStyle = ComboBoxStyle.DropDownList, Font = Px(13), AccessibleName = says ?? title, FlatStyle = FlatStyle.Flat,
-                BackColor = SystemInformation.HighContrast ? SystemColors.Window : _dark ? Color.FromArgb(62, 62, 62) : Color.White, ForeColor = _text,
-                Bounds = new Rectangle(S(174), _y - S(2), S(158), S(26)),
+                Font = Px(13), AccessibleName = says ?? title, Behind = _theme.Card,
+                Bounds = new Rectangle(S(174), _y - S(2), S(158), S(28)),
             };
             foreach (var value in values) combo.Items.Add(name(value));
             combo.SelectedIndex = values.IndexOf(current);
@@ -264,26 +233,49 @@ namespace HacKey
             _y += Math.Max(label.PreferredHeight, combo.Height) + S(8);
         }
 
-        private void ShortcutRow(string title, ShortcutSlot slot, KeyCombo combo, KeyCombo fallback, Action<Settings> reset)
+        private void ShortcutRow(string icon, string title, ShortcutSlot slot, KeyCombo combo, KeyCombo fallback, Action<Settings> reset)
         {
-            var label = AddLabel(title, Px(14), _text, 24, 120, _card);
+            RowIcon(icon);
+            var label = AddLabel(title, Px(14), _theme.Text, 54, 90, _theme.Card);
             if (!combo.Equals(fallback))
             {
-                var back = NewButton("\u21BA", 140, 30, _card);
+                var back = NewButton("\u21BA", 140, 30, _theme.Card);
                 back.AccessibleName = "Reset " + title;
                 back.Click += (s, e) => Deferred(() => Change(reset));
             }
             bool recording = _controller.Router.Recording == slot;
-            var button = NewButton(recording ? "Press keys (Esc cancels)" : combo.Display, 174, 158, _card);
+            var button = NewButton(recording ? "Press keys (Esc cancels)" : combo.Display, 174, 158, _theme.Card);
             button.AccessibleName = title + ": " + button.Text;
             button.Click += (s, e) => Deferred(() =>
             {
                 _controller.Router.StartRecording(recording ? (ShortcutSlot?)null : slot);
                 Rebuild();
             });
-            _y += Math.Max(label.PreferredHeight, S(28)) + S(8);
+            _y += Math.Max(label.PreferredHeight, S(30)) + S(8);
             if (recording) Note(_controller.Router.RecordingHint ?? (slot == ShortcutSlot.ScrollUp || slot == ShortcutSlot.ScrollDown ? "Hold Ctrl, Alt or Win, press one key, then let go."
                 : "Hold the modifiers, press up to 3 keys together, then let go."));
+        }
+
+        /// <summary>The Mac's segmented control: System, Light, Dark across the top.</summary>
+        private void AppearanceBar(AppearanceMode current)
+        {
+            var modes = All<AppearanceMode>();
+            int width = 332 / modes.Length;
+            var track = new Card(_theme, _scale, new List<KeyValuePair<int, string>>()) { Bounds = new Rectangle(S(12), _y, S(332), S(32)) };
+            for (int i = 0; i < modes.Length; i++)
+            {
+                var mode = modes[i];
+                var segment = new Segment(_theme)
+                {
+                    Text = mode.ToString(), AccessibleName = "Appearance " + mode, Font = Px(13), BackColor = _theme.Card,
+                    Checked = mode == current, Bounds = new Rectangle(S(12 + i * width + 3), _y + S(3), S(width - 5), S(26)), UseMnemonic = false,
+                };
+                segment.CheckedChanged += (s, e) => { if (segment.Checked) Deferred(() => Change(x => x.Appearance = mode)); };
+                _body.Controls.Add(segment);
+            }
+            _body.Controls.Add(track);
+            track.SendToBack();
+            _y += S(32);
         }
 
         private void SpeedRow()
@@ -291,7 +283,7 @@ namespace HacKey
             var current = _controller.Settings.ScrollSpeed;
             var values = Speeds.Select(p => p.Item2).ToList();
             if (!values.Contains(current)) values.Add(current);
-            PickRow("Speed", values, v => Speeds.Where(p => p.Item2 == v).Select(p => p.Item1).FirstOrDefault() ?? "Custom (" + v + ")", current,
+            PickRow("\uEC4A", "Speed", values, v => Speeds.Where(p => p.Item2 == v).Select(p => p.Item1).FirstOrDefault() ?? "Custom (" + v + ")", current,
                 v => Change(s => s.ScrollSpeed = v));
         }
 
@@ -302,46 +294,47 @@ namespace HacKey
             var settings = _controller.Settings;
             var defaults = new Settings();
             _y = S(14);
-            var title = AddLabel("HacKey", Px(20, FontStyle.Bold), _text, 20, 300, _back);
+            _body.Controls.Add(new PictureBox { Image = Logo, SizeMode = PictureBoxSizeMode.Zoom, Bounds = new Rectangle(S(16), _y, S(38), S(38)) });
+            var title = AddLabel("HacKey", Px(20, FontStyle.Bold), _theme.Text, 62, 260, _theme.Back);
             _y += title.PreferredHeight;
-            var sub = AddLabel("Click and scroll with the keyboard", Px(12), _faint, 20, 300, _back);
-            _y += sub.PreferredHeight + S(10);
-            PickRow("Appearance", All<AppearanceMode>(), a => a.ToString(), settings.Appearance, v => Change(s => s.Appearance = v), _back);
+            var sub = AddLabel("Click and scroll with the keyboard", Px(12), _theme.Faint, 63, 260, _theme.Back);
+            _y += sub.PreferredHeight + S(14);
+            AppearanceBar(settings.Appearance);
 
             Section("Click mode");
-            ShortcutRow("Shortcut", ShortcutSlot.Click, settings.ClickPrimary, defaults.ClickPrimary, s => { s.ClickPrimary = defaults.ClickPrimary; s.ClickSecondary = defaults.ClickSecondary; });
-            SwitchRow("Use Alt key for HacKey", "Press Alt by itself to show the letters. Press it again to hide them.", settings.OptionTapClick, on => Change(s => s.OptionTapClick = on));
-            SwitchRow("Search by name", "Type a name to jump to it. Off: only the letter labels work.", !settings.LabelsOnlyMode, on => Change(s => s.LabelsOnlyMode = !on));
-            SwitchRow("Press Enter to click", "Off: HacKey clicks by itself when one match is left and you stop typing. Shift+Enter always right-clicks.", settings.ReturnToClick, on => Change(s => s.ReturnToClick = on));
-            SwitchRow("Continuous mode", "Stay in Click mode after each click or app switch, until Esc.", settings.ContinuousMode, on => Change(s => s.ContinuousMode = on));
+            ShortcutRow("\uE7C9", "Shortcut", ShortcutSlot.Click, settings.ClickPrimary, defaults.ClickPrimary, s => { s.ClickPrimary = defaults.ClickPrimary; s.ClickSecondary = defaults.ClickSecondary; });
+            SwitchRow("\uE765", "Use Alt key for HacKey", "Press Alt by itself to show the letters. Press it again to hide them.", settings.OptionTapClick, on => Change(s => s.OptionTapClick = on));
+            SwitchRow("\uE721", "Search by name", "Type a name to jump to it. Off: only the letter labels work.", !settings.LabelsOnlyMode, on => Change(s => s.LabelsOnlyMode = !on));
+            SwitchRow("\uE751", "Press Enter to click", "Off: HacKey clicks by itself when one match is left and you stop typing. Shift+Enter always right-clicks.", settings.ReturnToClick, on => Change(s => s.ReturnToClick = on));
+            SwitchRow("\uE8EE", "Continuous mode", "Stay in Click mode after each click or app switch, until Esc.", settings.ContinuousMode, on => Change(s => s.ContinuousMode = on));
             EndSection();
 
             // Hidden unless switched on in settings.json (scrollModeEnabled).
             if (settings.ScrollModeEnabled)
             {
                 Section("Scroll mode");
-                ShortcutRow("Shortcut", ShortcutSlot.Scroll, settings.Scroll, defaults.Scroll, s => s.Scroll = defaults.Scroll);
-                PickRow("Scroll keys", All<KeySet>(), k => k.Title(), settings.ScrollKeys, v => Change(s => s.ScrollKeys = v));
+                ShortcutRow("\uE8CB", "Shortcut", ShortcutSlot.Scroll, settings.Scroll, defaults.Scroll, s => s.Scroll = defaults.Scroll);
+                PickRow("\uE765", "Scroll keys", All<KeySet>(), k => k.Title(), settings.ScrollKeys, v => Change(s => s.ScrollKeys = v));
                 SpeedRow();
                 Note("Arrow keys always scroll. Hold Shift to go ten times faster.");
                 EndSection();
             }
 
             Section("Scrolling");
-            SwitchRow("Scroll while typing", null, settings.TypingScrollEnabled, on => Change(s => s.TypingScrollEnabled = on));
+            SwitchRow("\uE8CB", "Scroll while typing", null, settings.TypingScrollEnabled, on => Change(s => s.TypingScrollEnabled = on));
             if (settings.TypingScrollEnabled)
             {
                 if (!settings.ScrollModeEnabled) SpeedRow();
-                PickRow("Hold", All<ScrollHold>(), h => h.Title(), settings.TypingScrollHold, v => Change(s => s.TypingScrollHold = v), says: "Hold to scroll");
+                PickRow("\uE765", "Hold", All<ScrollHold>(), h => h.Title(), settings.TypingScrollHold, v => Change(s => s.TypingScrollHold = v), says: "Hold to scroll");
                 if (settings.TypingScrollHold == ScrollHold.Custom)
                 {
-                    ShortcutRow("Scroll up", ShortcutSlot.ScrollUp, settings.TypingScrollUp, defaults.TypingScrollUp, s => s.TypingScrollUp = defaults.TypingScrollUp);
-                    ShortcutRow("Scroll down", ShortcutSlot.ScrollDown, settings.TypingScrollDown, defaults.TypingScrollDown, s => s.TypingScrollDown = defaults.TypingScrollDown);
+                    ShortcutRow("\uE74A", "Scroll up", ShortcutSlot.ScrollUp, settings.TypingScrollUp, defaults.TypingScrollUp, s => s.TypingScrollUp = defaults.TypingScrollUp);
+                    ShortcutRow("\uE74B", "Scroll down", ShortcutSlot.ScrollDown, settings.TypingScrollDown, defaults.TypingScrollDown, s => s.TypingScrollDown = defaults.TypingScrollDown);
                     Note("These scroll under the pointer. Other apps no longer get them.");
                 }
                 else
                 {
-                    PickRow("Press", All<KeySet>(), k => k.Title(), settings.TypingScrollKeys, v => Change(s => s.TypingScrollKeys = v), says: "Keys that scroll");
+                    PickRow("\uE8D2", "Press", All<KeySet>(), k => k.Title(), settings.TypingScrollKeys, v => Change(s => s.TypingScrollKeys = v), says: "Keys that scroll");
                     var faster = (settings.TypingScrollHold.Modifiers() & Mods.Shift) != 0 ? "" : " Add Shift to go faster.";
                     Note("Hold " + settings.TypingScrollHold.Title() + " and press " + Upper(settings.TypingScrollKeys.Letters()) + " to scroll up, left, down, right under the pointer." + faster + " Other apps no longer get these keys.");
                 }
@@ -349,11 +342,11 @@ namespace HacKey
             EndSection();
 
             Section("Arrow keys while typing");
-            SwitchRow("Use letters as arrow keys", null, settings.ArrowLayerEnabled, on => Change(s => s.ArrowLayerEnabled = on));
+            SwitchRow("\uE8AB", "Use letters as arrow keys", null, settings.ArrowLayerEnabled, on => Change(s => s.ArrowLayerEnabled = on));
             if (settings.ArrowLayerEnabled)
             {
-                PickRow("Hold", All<ArrowHold>(), h => h.ToString(), settings.ArrowHold, v => Change(s => s.ArrowHold = v), says: "Hold for arrows");
-                PickRow("Press", All<KeySet>(), k => k.Title(), settings.ArrowKeys, v => Change(s => s.ArrowKeys = v), says: "Arrow keys");
+                PickRow("\uE765", "Hold", All<ArrowHold>(), h => h.ToString(), settings.ArrowHold, v => Change(s => s.ArrowHold = v), says: "Hold for arrows");
+                PickRow("\uE8D2", "Press", All<KeySet>(), k => k.Title(), settings.ArrowKeys, v => Change(s => s.ArrowKeys = v), says: "Arrow keys");
                 var hold = settings.ArrowHold.ToString();
                 var note = "Hold " + hold + " and press " + Upper(settings.ArrowKeys.Letters()) + " for up, left, down, right. Add Shift to select text.";
                 if (settings.ArrowHold != ArrowHold.Ctrl) note += " Add Ctrl to jump to the start or end.";
@@ -365,41 +358,41 @@ namespace HacKey
                 var taken = settings.ArrowKeysTakenByScroll;
                 if (taken.Length > 0) Note("Scroll while typing also uses " + Upper(taken) + ", so those combinations scroll instead. Pick another Hold there to keep both.");
             }
-            SwitchRow("Caps Lock works as Alt", "Alt under your left little finger. Normal again when you turn this off or quit HacKey.", settings.CapsLockAsOption, on => Change(s => { s.CapsLockAsOption = on; if (on) s.CapsLockTogglesArrows = false; }));
-            SwitchRow("Caps Lock turns arrow keys on and off", "Press Caps Lock to switch the letter arrow keys on or off. It no longer types capitals.", settings.CapsLockTogglesArrows, on => Change(s => { s.CapsLockTogglesArrows = on; if (on) s.CapsLockAsOption = false; }));
+            SwitchRow("\uE752", "Caps Lock works as Alt", "Alt under your left little finger. Normal again when you turn this off or quit HacKey.", settings.CapsLockAsOption, on => Change(s => { s.CapsLockAsOption = on; if (on) s.CapsLockTogglesArrows = false; }));
+            SwitchRow("\uE72C", "Caps Lock turns arrow keys on and off", "Press Caps Lock to switch the letter arrow keys on or off. It no longer types capitals.", settings.CapsLockTogglesArrows, on => Change(s => { s.CapsLockTogglesArrows = on; if (on) s.CapsLockAsOption = false; }));
             EndSection();
 
             Section("General");
-            PickRow("Label size", All<LabelSize>(), l => l.ToString(), settings.LabelSize, v => Change(s => s.LabelSize = v));
-            SwitchRow("Open at login", null, Windows10.OpensAtLogin, SetLogin);
-            SwitchRow("Run as administrator", "To click in windows that run as administrator. Windows asks you to confirm. At sign-in HacKey starts without it: quit and open it again.", settings.RunAsAdmin, SetAdmin);
+            PickRow("\uE8E9", "Label size", All<LabelSize>(), l => l.ToString(), settings.LabelSize, v => Change(s => s.LabelSize = v));
+            SwitchRow("\uE7E8", "Open at login", null, Windows10.OpensAtLogin, SetLogin);
+            SwitchRow("\uE7EF", "Run as administrator", "To click in windows that run as administrator. Windows asks you to confirm. At sign-in HacKey starts without it: quit and open it again.", settings.RunAsAdmin, SetAdmin);
             var app = _controller.LastApp;
             if (app != null)
-                SwitchRow("Turn off in " + app, null, settings.IgnoredApps.Contains(app), on => Change(s => { if (on) s.IgnoredApps.Add(app); else s.IgnoredApps.Remove(app); }));
+                SwitchRow("\uE733", "Turn off in " + app, null, settings.IgnoredApps.Contains(app), on => Change(s => { if (on) s.IgnoredApps.Add(app); else s.IgnoredApps.Remove(app); }));
             EndSection();
 
             _y += S(10);
             var status = AddLabel(Windows10.Elevated ? "Running as administrator. No other permission is needed."
-                : "Ready. No permission is needed.", Px(12), _faint, 20, 310, _back);
+                : "Ready. No permission is needed.", Px(12), _theme.Faint, 16, 320, _theme.Back);
             _y += status.PreferredHeight + S(8);
             if (!Installer.RunningInstalled)
             {
-                var install = NewButton("Install on this PC", 12, 332, _back);
+                var install = NewButton("Install on this PC", 12, 332, _theme.Back);
                 install.Click += (s, e) => Deferred(Install);
                 _y += S(36);
             }
-            var version = AddLabel("Version " + Program.Version, Px(12), _faint, 20, 140, _back);
-            var update = NewButton("Check for Updates", 182, 162, _back);
+            var version = AddLabel("Version " + Program.Version, Px(12), _theme.Faint, 16, 150, _theme.Back);
+            var update = NewButton("Check for Updates", 182, 162, _theme.Back);
             update.Click += (s, e) => Deferred(() => { HidePanel("checking for updates"); CheckForUpdates(); });
             _y += S(36);
-            var restore = NewButton("Restore defaults", 12, 162, _back);
+            var restore = NewButton("Restore defaults", 12, 162, _theme.Back);
             restore.Click += (s, e) => Deferred(() => Change(x =>
             {
                 var fresh = new Settings { WelcomeShown = true, RunAsAdmin = x.RunAsAdmin };
                 foreach (var ignored in x.IgnoredApps) fresh.IgnoredApps.Add(ignored);
                 CopyInto(fresh, x);
             }));
-            var quit = NewButton("Quit HacKey", 182, 162, _back);
+            var quit = NewButton("Quit HacKey", 182, 162, _theme.Back);
             quit.Click += (s, e) => Quit();
             _y += S(40);
         }

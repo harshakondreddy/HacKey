@@ -35,4 +35,7 @@
       <ReferenceCopyLocalPaths Remove="@(ReferenceCopyLocalPaths)" Condition="'%(FileName)' == 'Interop.UIAutomationClient'" />
     </ItemGroup>
   </Target>
+  <ItemGroup>
+    <EmbeddedResource Include="HacKey.ico" LogicalName="HacKey.ico" />
+  </ItemGroup>
 </Project>

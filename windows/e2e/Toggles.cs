@@ -168,7 +168,9 @@ namespace HacKey.E2E
                 foreach (AppearanceMode mode in new[] { AppearanceMode.Dark, AppearanceMode.System, AppearanceMode.Light })
                 {
                     OpenPanel();
-                    Pick("Appearance", s => (int)s.Appearance, (int)mode);
+                    // Focusing one part of the bar chooses it, as arrowing onto it does.
+                    PanelElement("Appearance " + mode).SetFocus();
+                    WaitFor(() => Saved().Appearance == mode, 4000, "appearance not saved as " + mode);
                     Shot("set-panel-" + mode);
                     ClosePanel();
                     Fresh();

@@ -16,6 +16,13 @@ namespace HacKey
 {
     internal static class Program
     {
+        /// <summary>The icon at the size asked for: the one taken from the program file is 32 pixels, blurred when shrunk.</summary>
+        public static System.Drawing.Icon AppIcon(System.Drawing.Size size)
+        {
+            using (var stream = typeof(Program).Assembly.GetManifestResourceStream("HacKey.ico"))
+                return new System.Drawing.Icon(stream, size);
+        }
+
         public static string Version
         {
             get { var v = Assembly.GetExecutingAssembly().GetName().Version; return v.Major + "." + v.Minor + "." + v.Build; }
@@ -141,11 +148,22 @@ namespace HacKey
             }
             _panel = new Panel(_controller) { CheckForUpdates = CheckForUpdates, Quit = Quit, RestartForAdmin = RestartForAdmin };
             var handle = _panel.Handle; // ShowPanel is called from another thread
-            var menu = new ContextMenuStrip();
+            var menu = new ContextMenuStrip { ShowImageMargin = false, ShowCheckMargin = false, Font = new System.Drawing.Font(Theme.TextFont, 9f), Padding = new Padding(1, 4, 1, 4) };
+            menu.HandleCreated += (s, e) => Theme.RoundWindow(menu.Handle);
+            // Coloured as it opens: the appearance may have changed since last time.
+            menu.Opening += (s, e) =>
+            {
+                var appearance = _controller.Settings.Appearance;
+                menu.Renderer = new MenuLook(new Theme(appearance == HacKey.Core.AppearanceMode.Dark
+                    || appearance == HacKey.Core.AppearanceMode.System && Windows10.DarkTheme));
+            };
             menu.Items.Add("Settings", null, (s, e) => _panel.Toggle());
+            menu.Items[menu.Items.Count - 1].Padding = new Padding(8, 5, 8, 5);
             menu.Items.Add("Check for Updates", null, (s, e) => CheckForUpdates());
+            menu.Items[menu.Items.Count - 1].Padding = new Padding(8, 5, 8, 5);
             menu.Items.Add("Quit HacKey", null, (s, e) => Quit());
-            _tray = new NotifyIcon { Icon = Icon.ExtractAssociatedIcon(Application.ExecutablePath), Text = "HacKey", Visible = true, ContextMenuStrip = menu };
+            menu.Items[menu.Items.Count - 1].Padding = new Padding(8, 5, 8, 5);
+            _tray = new NotifyIcon { Icon = Program.AppIcon(SystemInformation.SmallIconSize), Text = "HacKey", Visible = true, ContextMenuStrip = menu };
             // As administrator, Explorer's "the taskbar is new" would be blocked, and the icon lost with it.
             Native.ChangeWindowMessageFilter(Native.RegisterWindowMessage("TaskbarCreated"), 1);
             _tray.MouseClick += (s, e) => { if (e.Button == MouseButtons.Left) _panel.ToggleFromTray(); };
