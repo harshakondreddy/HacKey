@@ -277,6 +277,7 @@ namespace HacKey.E2E
                 }
                 _failed++;
                 Say("FAIL " + name + ": " + error.Message + " (in front: " + Sys.ForegroundTitle + ")");
+                Say("    | fixture: notes '" + Notes + "', long text at line " + _fixture.TopLine + "; HacKey running: " + (_hackey != null && !_hackey.HasExited));
                 var lines = ReadLog().Split('\n').Where(l => !l.Contains("target\t")).ToArray();
                 foreach (var line in lines.Skip(Math.Max(0, lines.Length - 40))) Say("    | " + line.TrimEnd());
                 Sys.Screenshot(Path.Combine(_out, "fail-" + _failed + ".png"));
@@ -681,7 +682,8 @@ namespace HacKey.E2E
             Directory.CreateDirectory(install);
             Directory.CreateDirectory(release);
             var exe = Path.Combine(install, "HacKey.exe");
-            File.Copy(_exe, exe, true);
+            var original = _exe;
+            File.Copy(original, exe, true);
             _exe = exe;
             var zip = Path.Combine(release, "HacKey-Windows-9.9.9.zip");
             File.Delete(zip);
@@ -714,6 +716,10 @@ namespace HacKey.E2E
             Check("Check for Updates replaces the exe and starts the new one", () =>
             {
                 File.WriteAllText(sums, digest + "  HacKey-Windows-9.9.9.zip\n");
+                // A second try must update the old copy again, not the one the first try installed.
+                Stop();
+                foreach (var left in Process.GetProcessesByName("HacKey")) { left.Kill(); left.WaitForExit(5000); }
+                File.Copy(original, exe, true);
                 Start();
                 var old = _hackey;
                 OpenPanel();

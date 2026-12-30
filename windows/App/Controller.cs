@@ -89,7 +89,8 @@ namespace HacKey
                 {
                     var watch = Stopwatch.StartNew();
                     _ui.BeginInvoke((Action)(() => answered.Set()));
-                    answered.WaitOne();
+                    // Say so while it is still stuck, or a hang that never ends leaves no trace.
+                    while (!answered.WaitOne(2000)) Log.Line("stalling " + watch.ElapsedMilliseconds + "ms");
                     if (watch.ElapsedMilliseconds > 500) Log.Line("stalled " + watch.ElapsedMilliseconds + "ms");
                     Thread.Sleep(200);
                 }

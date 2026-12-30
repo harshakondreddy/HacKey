@@ -49,6 +49,17 @@ jobs:
           dotnet build windows/App -c Debug -o "$env:RUNNER_TEMP\old"
           dotnet build windows/App -c Debug -p:Version=9.9.9 -o "$env:RUNNER_TEMP\new"
           .\windows\e2e\bin\Release\net48\HacKeyE2E.exe "$env:RUNNER_TEMP\old\HacKey.exe" update-out update "$env:RUNNER_TEMP\new\HacKey.exe"
+      - name: Hunt flaky failures (temporary)
+        if: always()
+        shell: pwsh
+        run: |
+          $bad = 0
+          foreach ($n in 1..8) {
+            "HUNT $n"
+            .\windows\e2e\bin\Release\net48\HacKeyE2E.exe windows\App\bin\Release\net48\HacKey.exe "hunt-out\$n" fixture
+            if ($LASTEXITCODE) { $bad++ }
+          }
+          if ($bad) { throw "$bad of 8 runs failed" }
       - name: Screenshots in the log
         if: ${{ !cancelled() }}
         run: |

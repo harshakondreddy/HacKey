@@ -114,6 +114,12 @@ namespace HacKey
             if (dy != 0) inputs.Add(Mouse(Wheel, dy));
             if (dx != 0) inputs.Add(Mouse(HWheel, -dx));
             inputs.AddRange(Restore(lifted, added, _ => true));
+            if (Log.Path != null)
+            {
+                Native.POINT at;
+                Native.GetCursorPos(out at);
+                Log.Line("scroll " + dx + "," + dy + " at " + at.X + "," + at.Y + " over " + Native.ClassOf(Native.WindowFromPoint(at)) + ", lift [" + string.Join(",", lifted) + "]");
+            }
             Send(inputs);
             return lifted;
         }
