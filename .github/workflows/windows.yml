@@ -132,7 +132,7 @@ jobs:
         continue-on-error: true
         timeout-minutes: 6
         run: |
-          Invoke-WebRequest https://www.amyuni.com/downloads/usbmmidd_v2.zip -OutFile usbmmidd.zip
+          foreach ($try in 1..4) { try { Invoke-WebRequest https://www.amyuni.com/downloads/usbmmidd_v2.zip -OutFile usbmmidd.zip; break } catch { if ($try -eq 4) { throw }; Start-Sleep 30 } }
           "driver archive SHA-256 " + (Get-FileHash usbmmidd.zip).Hash
           Expand-Archive usbmmidd.zip -DestinationPath vdisplay
           Push-Location vdisplay\usbmmidd_v2
