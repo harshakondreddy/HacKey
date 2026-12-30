@@ -43,6 +43,9 @@ namespace HacKey
                 // An icon with its name underneath: the top corner is empty, the bottom is the name.
                 else if ((badge.Role == "ListItem" || badge.Role == Item.Openable) && local.Height >= 50 * scale && local.Width < 160 * scale)
                     anchor = new Core.Point(local.X + width / 2, local.Y + height / 2);
+                // A name in a tree starts at its left edge: sit before it, over the icon.
+                else if (badge.Role == "TreeRow" && local.Height <= 30 * scale && local.Width < 250 * scale && local.X >= width)
+                    anchor = new Core.Point(local.X + 2 * scale - width / 2, local.MidY);
                 // A link, check box or tight little button has no padding to sit on: end the badge where it begins.
                 else if (local.Width >= 80 * scale && local.Height <= BareHeight(badge.Role) * scale)
                 {

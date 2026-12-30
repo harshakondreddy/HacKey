@@ -124,7 +124,7 @@ namespace HacKey.Core
             return list.Where(item =>
             {
                 var s = spot(item);
-                if (s.Role != "Row" && s.Role != "Group") return true;
+                if (s.Role != "Row" && s.Role != "TreeRow" && s.Role != "Group") return true;
                 return !list.Any(o => inner.Contains(spot(o).Role) && s.Frame.Contains(spot(o).Frame.Center));
             }).ToList();
         }
@@ -135,11 +135,11 @@ namespace HacKey.Core
         /// </summary>
         public static List<T> WithoutEchoes<T>(IList<T> list, Func<T, Spot> spot)
         {
-            var rows = list.Select(spot).Where(s => s.Role == "Row" || s.Role == "Openable").ToList();
+            var rows = list.Select(spot).Where(s => s.Role == "Row" || s.Role == "TreeRow" || s.Role == "Openable").ToList();
             return list.Where(item =>
             {
                 var s = spot(item);
-                if (s.Role == "Row" || s.Role == "Openable" || s.Title.Length == 0) return true;
+                if (s.Role == "Row" || s.Role == "TreeRow" || s.Role == "Openable" || s.Title.Length == 0) return true;
                 return !rows.Any(r => r.Frame.Contains(s.Frame.Center) && r.Title.StartsWith(s.Title, StringComparison.OrdinalIgnoreCase));
             }).ToList();
         }

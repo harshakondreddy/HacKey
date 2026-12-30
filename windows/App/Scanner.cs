@@ -234,7 +234,8 @@ namespace HacKey
                 case Slider: return "Slider";
                 case Spinner: return "Spinner";
                 case TabItem: return "TabItem";
-                case TreeItem: case DataItem: return "Row";
+                case TreeItem: return "TreeRow";
+                case DataItem: return "Row";
                 case HeaderItem: return "HeaderItem";
                 case Group: return "Group";
                 case Text: return "Text";
