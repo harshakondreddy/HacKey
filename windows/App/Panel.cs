@@ -83,6 +83,8 @@ namespace HacKey
             Show();
             Native.SetForegroundWindow(Handle);
             Activate();
+            // Nothing picked until the person picks it: not a highlighted drop-down on every open.
+            ActiveControl = null;
             Log.Line("panel shown at " + Bounds + ", in front: " + (Native.GetForegroundWindow() == Handle));
         }
 

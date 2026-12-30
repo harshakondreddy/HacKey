@@ -40,6 +40,8 @@ namespace HacKey
                 else if (badge.Role == "TaskbarItem") anchor = new Core.Point(local.MidX, local.Y + height / 3);
                 // A drop-down's value starts at its left edge: sit before it, however tall the box is.
                 else if (badge.Role == "ComboBox" && local.Width >= 80 * scale) anchor = new Core.Point(local.X + 5 * scale - width / 2, local.MidY);
+                // A link is bare text whatever its height: end the badge where its letters begin.
+                else if (badge.Role == "Hyperlink" && local.Width >= 80 * scale && local.Height <= 36 * scale) anchor = new Core.Point(local.X - width / 2, local.MidY);
                 else anchor = Geometry.BadgeAnchor(local, width, height, scale);
                 var rect = Geometry.BadgeRect(anchor, width, height, screen.Width, screen.Height);
                 // The window's icon sits right above the first menu: keep its badge on the icon instead.
