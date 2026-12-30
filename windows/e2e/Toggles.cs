@@ -315,6 +315,10 @@ namespace HacKey.E2E
                 {
                     var shown = Saved().ClickPrimary;
                     InPanel(() => { Record("Shortcut: " + shown.Display, keys); Expect(!Saved().ClickPrimary.Equals(shown), "not recorded: " + string.Join("+", keys)); });
+                    // Every modifier asked for is in what was saved, or the next step fails for a confusing reason.
+                    var recorded = Saved().ClickPrimary.Display;
+                    Expect(new[] { new { Key = Ctrl, Name = "Ctrl" }, new { Key = Alt, Name = "Alt" }, new { Key = Shift, Name = "Shift" } }
+                        .All(m => keys.Contains(m.Key) == recorded.Contains(m.Name)), "recorded as " + recorded + " from " + string.Join("+", keys));
                     Scanned(() => Sys.Press(keys));
                     Choose("alpha");
                     Got("click:Alpha Button");

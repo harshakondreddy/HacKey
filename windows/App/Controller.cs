@@ -541,7 +541,9 @@ namespace HacKey
             // After an app switch or a page load there may be nothing yet: wait a little before giving up.
             foreach (var pause in new[] { 400, 800 })
             {
-                if (targets.Count > 0 || _scanner.Wanted != generation) break;
+                if (targets.Any(t => t.Spot.Role != "TaskbarItem") || _scanner.Wanted != generation) break;
+                // Only the taskbar: an app read for the first time can come back empty once. One more look.
+                if (targets.Count > 0 && pause != 400) break;
                 Thread.Sleep(pause);
                 targets = _scanner.Scan(maxTargets, waitForMenu, out windows);
             }
