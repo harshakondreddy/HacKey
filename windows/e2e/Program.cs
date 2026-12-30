@@ -394,6 +394,28 @@ namespace HacKey.E2E
                     Expect((Sys.GetAsyncKeyState(Alt) & 0x8000) == 0, "pick " + (i + 1) + ": Alt is stuck down");
                 }
             });
+            Check("labels still come and click while HacKey's panel thread is stuck", () =>
+            {
+                _fixture.ClearRecorded();
+                int process;
+                // The panel's window, shown or not, belongs to HacKey's UI thread. Stop it dead.
+                var panel = Sys.FindWindow(null, "HacKey");
+                Expect(panel != IntPtr.Zero, "no panel window");
+                var thread = Sys.OpenThread(2, false, Sys.GetWindowThreadProcessId(panel, out process));
+                Expect(thread != IntPtr.Zero && process == _hackey.Id, "no UI thread to stop");
+                try
+                {
+                    Sys.SuspendThread(thread);
+                    Show();
+                    Choose("alpha");
+                    Got("click:Alpha Button");
+                }
+                finally
+                {
+                    Sys.ResumeThread(thread);
+                    Sys.CloseHandle(thread);
+                }
+            });
             Check("Tab moves the highlight to the next match", () =>
             {
                 Show();

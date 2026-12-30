@@ -13,7 +13,11 @@ using Timer = System.Windows.Forms.Timer;
 
 namespace HacKey
 {
-    /// <summary>Connects the router and session (decisions) to hooks, scanner, overlay and input (effects).</summary>
+    /// <summary>
+    /// Connects the router and session (decisions) to hooks, scanner, overlay and input (effects).
+    /// It lives on a thread of its own: Windows lets keys past a hook whose thread is busy, so the panel,
+    /// menus and message boxes must never share it. The public members may be called from the UI thread.
+    /// </summary>
     internal sealed class Controller : IDisposable
     {
         private readonly string _settingsPath;
@@ -21,7 +25,10 @@ namespace HacKey
         private readonly Router _router;
         private readonly Scanner _scanner = new Scanner();
         private readonly Overlay _overlay = new Overlay();
-        private readonly Control _ui = new Control();
+        /// <summary>_ui posts to the hooks' thread; _app to the thread that shows the panel.</summary>
+        private Control _ui;
+        private bool _disposed;
+        private readonly Control _app = new Control();
         private readonly Stopwatch _clock = Stopwatch.StartNew();
         private readonly int _own = Process.GetCurrentProcess().Id;
 
@@ -54,14 +61,47 @@ namespace HacKey
                 AppIgnored = () => Ignored(Native.ProgramOf(Native.GetForegroundWindow())),
                 StillDown = vk => Input.IsLifted(vk) || (Native.GetAsyncKeyState(vk) & 0x8000) != 0,
             };
-            _ui.CreateControl();
-            var handle = _ui.Handle; // BeginInvoke needs it
+            var handle = _app.Handle; // BeginInvoke needs it
+            var ready = new ManualResetEvent(false);
+            var thread = new Thread(() =>
+            {
+                _ui = new Control();
+                var own = _ui.Handle;
+                Application.ThreadException += (s, e) => Log.Line("error: " + e.Exception);
+                ready.Set();
+                Application.Run();
+            }) { IsBackground = true, Name = "hooks", Priority = ThreadPriority.Highest };
+            thread.SetApartmentState(ApartmentState.STA);
+            thread.Start();
+            ready.WaitOne();
         }
+
+        /// <summary>Runs on the hooks' thread and waits: that thread never waits for the caller's in turn.</summary>
+        private void OnHookThread(Action action)
+        {
+            // The panel can still report losing focus while HacKey is quitting.
+            if (_disposed) return;
+            if (_ui.InvokeRequired) _ui.Invoke(action);
+            else action();
+        }
+
+        private void Changed()
+        {
+            if (SettingsChanged != null) _app.BeginInvoke(SettingsChanged);
+        }
+
+        public void Record(ShortcutSlot? slot) { OnHookThread(() => _router.StartRecording(slot)); }
 
         public Settings Settings { get { return _session.Settings; } }
         public Router Router { get { return _router; } }
 
         public void Start()
+        {
+            bool capitals = CapitalsAreOn();
+            OnHookThread(() => StartHere(capitals));
+        }
+
+        private void StartHere(bool capitals)
         {
             InstallHooks();
             _winEventProc = (hook, evt, window, idObject, idChild, thread, time) => Guard(() => ForegroundChanged(window));
@@ -86,7 +126,7 @@ namespace HacKey
             _deaf.Start();
             _scanner.WarmUp();
             Warmup.Compile();
-            if (Settings.CapsLockAsOption || Settings.CapsLockTogglesArrows) CapitalsOff();
+            if (capitals && (Settings.CapsLockAsOption || Settings.CapsLockTogglesArrows)) CapitalsOff();
             if (Log.Path != null) WatchForStalls();
         }
 
@@ -274,7 +314,7 @@ namespace HacKey
             Apply(outcome.Effects);
             if (outcome.NewSettings != null) Update(outcome.NewSettings);
             if (outcome.Notice != null) Notify(outcome.Notice);
-            if (outcome.RecordingChanged && SettingsChanged != null) _ui.BeginInvoke(SettingsChanged);
+            if (outcome.RecordingChanged) Changed();
             return swallow;
         }
 
@@ -387,11 +427,18 @@ namespace HacKey
 
         public void Update(Settings settings)
         {
+            // Read on the caller's thread: the hooks' thread has no keyboard focus to keep this up to date.
+            bool capitals = CapitalsAreOn();
+            OnHookThread(() => UpdateHere(settings, capitals));
+        }
+
+        private void UpdateHere(Settings settings, bool capitals)
+        {
             var told = Normalize(settings);
             Cancel();
             var before = _session.Settings;
             // Once Caps Lock is given another job there is no key left to switch capitals off with.
-            if (settings.CapsLockAsOption && !before.CapsLockAsOption || settings.CapsLockTogglesArrows && !before.CapsLockTogglesArrows)
+            if (capitals && (settings.CapsLockAsOption && !before.CapsLockAsOption || settings.CapsLockTogglesArrows && !before.CapsLockTogglesArrows))
                 CapitalsOff();
             _session.Settings = settings;
             if (!SettingsFile.Save(settings, _settingsPath))
@@ -400,14 +447,15 @@ namespace HacKey
                 // Never let a change quietly be gone at the next start.
                 told = told ?? "HacKey could not save this setting: it will be lost when HacKey quits";
             }
-            if (SettingsChanged != null) _ui.BeginInvoke(SettingsChanged);
+            Changed();
             if (told != null) Notify(told);
         }
 
+        private static bool CapitalsAreOn() { return (Native.GetKeyState(Vk.CapsLock) & 1) != 0; }
+
         private static void CapitalsOff()
         {
-            if ((Native.GetKeyState(Vk.CapsLock) & 1) != 0)
-                Input.Queue(() => { Input.Modifier(Vk.CapsLock, true); Input.Modifier(Vk.CapsLock, false); });
+            Input.Queue(() => { Input.Modifier(Vk.CapsLock, true); Input.Modifier(Vk.CapsLock, false); });
         }
 
         private void Notify(string text)
@@ -422,9 +470,13 @@ namespace HacKey
 
         public void Change(Action<Settings> edit)
         {
-            var settings = Settings.Clone();
-            edit(settings);
-            Update(settings);
+            bool capitals = CapitalsAreOn();
+            OnHookThread(() =>
+            {
+                var settings = Settings.Clone();
+                edit(settings);
+                UpdateHere(settings, capitals);
+            });
         }
 
         /// <summary>
@@ -633,6 +685,12 @@ namespace HacKey
 
         public void Dispose()
         {
+            OnHookThread(DisposeHere);
+            _disposed = true;
+        }
+
+        private void DisposeHere()
+        {
             _rehook.Stop();
             _deaf.Stop();
             if (_keyboardHook != IntPtr.Zero) Native.UnhookWindowsHookEx(_keyboardHook);
@@ -641,6 +699,7 @@ namespace HacKey
             SystemEvents.SessionSwitch -= OnSessionSwitch;
             SystemEvents.PowerModeChanged -= OnPowerChanged;
             SystemEvents.DisplaySettingsChanged -= OnDisplayChanged;
+            Application.ExitThread();
         }
     }
 }

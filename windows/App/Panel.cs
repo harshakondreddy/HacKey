@@ -92,7 +92,7 @@ namespace HacKey
             if (why.StartsWith("lost focus to explorer")) _lostAt = Environment.TickCount;
             Log.Line("panel hidden: " + why);
             // A half-finished shortcut capture must not outlive the panel.
-            _controller.Router.StartRecording(null);
+            _controller.Record(null);
             Hide();
         }
 
@@ -248,7 +248,7 @@ namespace HacKey
             button.AccessibleName = title + ": " + button.Text;
             button.Click += (s, e) => Deferred(() =>
             {
-                _controller.Router.StartRecording(recording ? (ShortcutSlot?)null : slot);
+                _controller.Record(recording ? (ShortcutSlot?)null : slot);
                 Rebuild();
             });
             _y += Math.Max(label.PreferredHeight, S(30)) + S(8);

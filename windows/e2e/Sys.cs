@@ -26,6 +26,10 @@ namespace HacKey.E2E
         [DllImport("user32.dll", CharSet = CharSet.Unicode)] private static extern int GetClassName(IntPtr window, StringBuilder text, int max);
         [DllImport("user32.dll", CharSet = CharSet.Unicode)] private static extern int GetWindowText(IntPtr window, StringBuilder text, int max);
         [DllImport("user32.dll", CharSet = CharSet.Unicode)] public static extern IntPtr FindWindow(string cls, string title);
+        [DllImport("kernel32.dll")] public static extern IntPtr OpenThread(int access, bool inherit, int id);
+        [DllImport("kernel32.dll")] public static extern int SuspendThread(IntPtr thread);
+        [DllImport("kernel32.dll")] public static extern int ResumeThread(IntPtr thread);
+        [DllImport("kernel32.dll")] public static extern bool CloseHandle(IntPtr handle);
         [DllImport("user32.dll")] public static extern bool IsWindowVisible(IntPtr window);
         [DllImport("user32.dll")] public static extern bool PostMessage(IntPtr window, uint message, IntPtr w, IntPtr l);
         [StructLayout(LayoutKind.Sequential)] private struct GUITHREADINFO { public int size, flags; public IntPtr a, b, c, d, e, f; public int l, t, r, bottom; }
