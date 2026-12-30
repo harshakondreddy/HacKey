@@ -6,15 +6,19 @@ same, what differs and how each point is tested.
 
 ## Install
 
-1. Unzip `HacKey-Windows-<version>.zip` and put `HacKey.exe` in a folder you can write to.
-2. Run it. It is not code-signed, so SmartScreen asks once: **More info → Run anyway**.
-3. Press **Ctrl+Shift+K**. Settings are on the HacKey icon in the notification area.
+Download `HacKey-windows` from the newest green run of the **Windows** workflow (Actions tab, on this
+branch; GitHub asks you to be signed in), and unzip it.
 
-Nothing else to install and no permission to grant.
+| File | Opening it |
+|---|---|
+| `HacKey-Setup.exe` | Asks "Install HacKey for your account?", installs, starts |
+| `HacKey.exe` | Runs from where it is; **Install on this PC** in the panel installs it later |
 
-Or install it for your user (Start menu entry, listed under Installed apps, no administrator rights):
-**Install on this PC** in the panel, or `HacKey.exe --install`. Remove it from Windows Settings; your
-settings are kept.
+The files are not code-signed. On a downloaded copy Windows asks first: **More info → Run anyway**
+(SmartScreen), or **Run**. No administrator rights, no permissions to grant, no firewall rule, nothing
+else to install. Remove it from Windows Settings → Installed apps; your settings are kept.
+
+Then press **Ctrl+Shift+K**. Settings are on the HacKey icon next to the clock.
 
 ## Keys
 
