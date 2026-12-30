@@ -24,7 +24,6 @@ jobs:
       fail-fast: false
       matrix:
         os: [windows-latest, windows-11-arm, windows-2022]
-        attempt: [1, 2, 3]
     defaults:
       run:
         shell: pwsh
@@ -81,7 +80,7 @@ jobs:
       - uses: actions/upload-artifact@v4
         if: ${{ !cancelled() }}
         with:
-          name: hackey-windows-${{ matrix.os }}-${{ matrix.attempt }}
+          name: hackey-windows-${{ matrix.os }}
           path: |
             windows/App/bin/Release/net48/HacKey.exe
             e2e-out/*.png
@@ -97,7 +96,6 @@ jobs:
       fail-fast: false
       matrix:
         os: [windows-latest, windows-2022]
-        attempt: [1, 2, 3]
     timeout-minutes: 55
     defaults:
       run:
@@ -159,7 +157,7 @@ jobs:
       - uses: actions/upload-artifact@v4
         if: ${{ !cancelled() }}
         with:
-          name: hackey-environments-${{ matrix.os }}-${{ matrix.attempt }}
+          name: hackey-environments-${{ matrix.os }}
           path: |
             session.mkv
             env-out/**
@@ -200,7 +198,6 @@ jobs:
       fail-fast: false
       matrix:
         os: [windows-latest, windows-11-arm, windows-2022]
-        attempt: [1, 2, 3]
     timeout-minutes: 25
     defaults:
       run:
@@ -266,5 +263,5 @@ jobs:
       - uses: actions/upload-artifact@v4
         if: ${{ !cancelled() }}
         with:
-          name: first-install-${{ matrix.os }}-${{ matrix.attempt }}
+          name: first-install-${{ matrix.os }}
           path: install-out/*

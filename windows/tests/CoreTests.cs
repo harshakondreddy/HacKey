@@ -681,6 +681,15 @@ public class RouterTests
         var outcome = Down(r, Vk.K);
         Assert.Equal(new KeyCombo(Vk.End, Mods.Ctrl), outcome.Send);
         Assert.Equal(Mode.Idle, r.Session.Mode);
+        // Held, it repeats as the arrow.
+        Assert.Equal(new KeyCombo(Vk.End, Mods.Ctrl), Down(r, Vk.K).Send);
+        Up(r, Vk.K);
+        // The press that closes Click mode, held, types nothing.
+        Up(r, Vk.LControl); Up(r, Vk.LAlt);
+        r.Session.Activate(Mode.Click, true);
+        Down(r, Vk.LControl); Down(r, Vk.LAlt); Down(r, Vk.K);
+        Assert.Equal(Mode.Idle, r.Session.Mode);
+        Assert.Null(Down(r, Vk.K).Send);
         r = New();
         Down(r, Vk.LControl); Down(r, Vk.LAlt); Down(r, Vk.K);
         Assert.Equal(Mode.Click, r.Session.Mode);

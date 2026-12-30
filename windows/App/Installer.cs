@@ -47,7 +47,8 @@ namespace HacKey
             {
                 MessageBox.Show("HacKey could not be installed. " + problem, "Install HacKey", MessageBoxButtons.OK, MessageBoxIcon.Error);
                 // The copy that was asked to quit comes back.
-                if (File.Exists(Target)) Process.Start(Target);
+                try { if (File.Exists(Target)) Process.Start(Target); }
+                catch (System.ComponentModel.Win32Exception error) { Log.Line("restart: " + error.Message); }
                 return 1;
             }
             // The new icon is usually out of sight among the hidden ones: open the panel, so that pressing

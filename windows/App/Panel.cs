@@ -145,6 +145,8 @@ namespace HacKey
             var had = Visible ? FocusKey(ActiveControl) : null;
             SuspendLayout();
             _body.SuspendLayout();
+            // The tooltip would otherwise hold on to every button ever shown.
+            _tips.RemoveAll();
             foreach (var old in _body.Controls.Cast<Control>().ToList()) { _body.Controls.Remove(old); old.Dispose(); }
             _body.AutoScrollPosition = System.Drawing.Point.Empty;
             BackColor = _theme.Back;
@@ -257,7 +259,7 @@ namespace HacKey
         {
             var button = new RoundButton(_theme, (float)(4 * _scale))
             {
-                Text = text, Font = Px(13), ForeColor = _theme.Text, BackColor = behind,
+                Text = text, AccessibleName = text, Font = Px(13), ForeColor = _theme.Text, BackColor = behind,
                 Bounds = new Rectangle(S(x), _y, S(width), S(30)), UseMnemonic = false,
             };
             _body.Controls.Add(button);

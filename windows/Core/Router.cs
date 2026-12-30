@@ -45,6 +45,8 @@ namespace HacKey.Core
         private readonly ModifierTap _tap = new ModifierTap(Mods.Alt);
         private Mods _lingering;
         private double _activatedAt = -100;
+        /// <summary>The key of the second Click shortcut while it is held as an arrow.</summary>
+        private int _arrowing;
         private bool _altGr;
         private bool _capsHeld;
         private bool _capsSwitch;
@@ -230,10 +232,13 @@ namespace HacKey.Core
             var press = original;
             var settings = Settings;
             // The second Click shortcut is not shown anywhere: it gives way to arrow keys the person switched on.
-            if (Session.Mode == Mode.Idle && settings.ClickSecondary.Matches(original) && !settings.ClickPrimary.Matches(original))
+            // Holding the press that just closed Click mode must not start typing arrows.
+            if (!original.IsRepeat) _arrowing = 0;
+            if (Session.Mode == Mode.Idle && (!original.IsRepeat || _arrowing == original.Code)
+                && settings.ClickSecondary.Matches(original) && !settings.ClickPrimary.Matches(original))
             {
                 var arrow = settings.ArrowLayerOutput(original);
-                if (arrow != null && !AppIgnored()) { outcome.Send = arrow; return true; }
+                if (arrow != null && !AppIgnored()) { _arrowing = original.Code; outcome.Send = arrow; return true; }
             }
             var shortcuts = new List<KeyCombo> { settings.ClickPrimary, settings.ClickSecondary };
             if (settings.ScrollModeEnabled) shortcuts.Add(settings.Scroll);
