@@ -35,7 +35,7 @@ namespace HacKey.E2E
         public readonly System.Collections.Generic.List<string> Wheel = new System.Collections.Generic.List<string>();
 
         /// <summary>The last key messages this window was given, to explain a menu that lit up.</summary>
-        public readonly System.Collections.Generic.Queue<string> Keys = new System.Collections.Generic.Queue<string>();
+        public readonly System.Collections.Generic.Queue<string> Messages = new System.Collections.Generic.Queue<string>();
 
         private sealed class WheelWatch : IMessageFilter
         {
@@ -114,7 +114,7 @@ namespace HacKey.E2E
             {
                 fixture = new Fixture();
                 fixture.Shown += (s, e) => ready.Set();
-                Application.AddMessageFilter(new WheelWatch { Into = fixture.Wheel, Typed = fixture.Keys });
+                Application.AddMessageFilter(new WheelWatch { Into = fixture.Wheel, Typed = fixture.Messages });
                 Application.Run(fixture);
             }) { IsBackground = true };
             thread.SetApartmentState(ApartmentState.STA);
