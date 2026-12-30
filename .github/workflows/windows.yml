@@ -49,17 +49,11 @@ jobs:
           dotnet build windows/App -c Debug -o "$env:RUNNER_TEMP\old"
           dotnet build windows/App -c Debug -p:Version=9.9.9 -o "$env:RUNNER_TEMP\new"
           .\windows\e2e\bin\Release\net48\HacKeyE2E.exe "$env:RUNNER_TEMP\old\HacKey.exe" update-out update "$env:RUNNER_TEMP\new\HacKey.exe"
-      - name: Hunt flaky failures (temporary)
-        if: always()
-        shell: pwsh
+      - name: Every setting changed in the panel
+        if: ${{ !cancelled() && runner.arch == 'ARM64' }}
+        timeout-minutes: 20
         run: |
-          $bad = 0
-          foreach ($n in 1..8) {
-            "HUNT $n"
-            .\windows\e2e\bin\Release\net48\HacKeyE2E.exe windows\App\bin\Release\net48\HacKey.exe "hunt-out\$n" fixture
-            if ($LASTEXITCODE) { $bad++ }
-          }
-          if ($bad) { throw "$bad of 8 runs failed" }
+          .\windows\e2e\bin\Release\net48\HacKeyE2E.exe windows\App\bin\Release\net48\HacKey.exe e2e-out\settings settings
       - name: Screenshots in the log
         if: ${{ !cancelled() }}
         run: |
@@ -87,7 +81,7 @@ jobs:
       fail-fast: false
       matrix:
         os: [windows-latest, windows-2022]
-    timeout-minutes: 40
+    timeout-minutes: 55
     defaults:
       run:
         shell: pwsh
@@ -106,12 +100,12 @@ jobs:
         continue-on-error: true
         run: choco install notepadplusplus vscode ffmpeg -y --no-progress
       - name: Keyboard layouts, scaling, third-party programs
-        timeout-minutes: 25
+        timeout-minutes: 35
         run: |
           $film = Start-Process ffmpeg -ArgumentList '-y -loglevel error -f gdigrab -framerate 3 -i desktop -vf scale=960:540 -c:v libx264 -preset ultrafast -pix_fmt yuv420p session.mkv' -PassThru -WindowStyle Hidden
           $failed = 0
           # Scaling last: it changes the screen for everything after it.
-          foreach ($mode in 'more', 'extras', 'thirdparty', 'layouts', 'display') {
+          foreach ($mode in 'settings', 'more', 'extras', 'thirdparty', 'layouts', 'display') {
             .\windows\e2e\bin\Release\net48\HacKeyE2E.exe windows\App\bin\Release\net48\HacKey.exe "env-out\$mode" $mode
             if ($LASTEXITCODE -ne 0) { $failed = 1 }
           }

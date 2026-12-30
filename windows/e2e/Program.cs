@@ -53,6 +53,7 @@ namespace HacKey.E2E
                 if (wanted("thirdparty")) ThirdPartyTests();
                 if (wanted("extras")) ExtraTests();
                 if (wanted("more")) MoreTests();
+                if (wanted("settings")) ToggleTests();
                 if (only == "all" || only == "panel") PanelTests();
                 if (only == "all" || wanted("tray")) TrayTests();
                 if (only == "all" || only == "apps") AppTests();

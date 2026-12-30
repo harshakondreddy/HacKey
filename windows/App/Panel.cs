@@ -233,12 +233,12 @@ namespace HacKey
             return button;
         }
 
-        private void PickRow<T>(string title, IList<T> values, Func<T, string> name, T current, Action<T> set, Color? behind = null)
+        private void PickRow<T>(string title, IList<T> values, Func<T, string> name, T current, Action<T> set, Color? behind = null, string says = null)
         {
             var label = AddLabel(title, Px(14), _text, 24, 150, behind ?? _card);
             var combo = new ComboBox
             {
-                DropDownStyle = ComboBoxStyle.DropDownList, Font = Px(13), AccessibleName = title, FlatStyle = FlatStyle.Flat,
+                DropDownStyle = ComboBoxStyle.DropDownList, Font = Px(13), AccessibleName = says ?? title, FlatStyle = FlatStyle.Flat,
                 BackColor = SystemInformation.HighContrast ? SystemColors.Window : _dark ? Color.FromArgb(62, 62, 62) : Color.White, ForeColor = _text,
                 Bounds = new Rectangle(S(174), _y - S(2), S(158), S(26)),
             };
@@ -316,7 +316,7 @@ namespace HacKey
             if (settings.TypingScrollEnabled)
             {
                 if (!settings.ScrollModeEnabled) SpeedRow();
-                PickRow("Hold", All<ScrollHold>(), h => h.Title(), settings.TypingScrollHold, v => Change(s => s.TypingScrollHold = v));
+                PickRow("Hold", All<ScrollHold>(), h => h.Title(), settings.TypingScrollHold, v => Change(s => s.TypingScrollHold = v), says: "Hold to scroll");
                 if (settings.TypingScrollHold == ScrollHold.Custom)
                 {
                     ShortcutRow("Scroll up", ShortcutSlot.ScrollUp, settings.TypingScrollUp, defaults.TypingScrollUp, s => s.TypingScrollUp = defaults.TypingScrollUp);
@@ -325,7 +325,7 @@ namespace HacKey
                 }
                 else
                 {
-                    PickRow("Press", All<KeySet>(), k => k.Title(), settings.TypingScrollKeys, v => Change(s => s.TypingScrollKeys = v));
+                    PickRow("Press", All<KeySet>(), k => k.Title(), settings.TypingScrollKeys, v => Change(s => s.TypingScrollKeys = v), says: "Keys that scroll");
                     var faster = (settings.TypingScrollHold.Modifiers() & Mods.Shift) != 0 ? "" : " Add Shift to go faster.";
                     Note("Hold " + settings.TypingScrollHold.Title() + " and press " + Upper(settings.TypingScrollKeys.Letters()) + " to scroll up, left, down, right under the pointer." + faster + " Other apps no longer get these keys.");
                 }
@@ -336,13 +336,16 @@ namespace HacKey
             SwitchRow("Use letters as arrow keys", null, settings.ArrowLayerEnabled, on => Change(s => s.ArrowLayerEnabled = on));
             if (settings.ArrowLayerEnabled)
             {
-                PickRow("Hold", All<ArrowHold>(), h => h.ToString(), settings.ArrowHold, v => Change(s => s.ArrowHold = v));
-                PickRow("Press", All<KeySet>(), k => k.Title(), settings.ArrowKeys, v => Change(s => s.ArrowKeys = v));
+                PickRow("Hold", All<ArrowHold>(), h => h.ToString(), settings.ArrowHold, v => Change(s => s.ArrowHold = v), says: "Hold for arrows");
+                PickRow("Press", All<KeySet>(), k => k.Title(), settings.ArrowKeys, v => Change(s => s.ArrowKeys = v), says: "Arrow keys");
                 var hold = settings.ArrowHold.ToString();
                 var note = "Hold " + hold + " and press " + Upper(settings.ArrowKeys.Letters()) + " for up, left, down, right. Add Shift to select text.";
                 if (settings.ArrowHold != ArrowHold.Ctrl) note += " Add Ctrl to jump to the start or end.";
                 note += " This replaces " + string.Join(", ", settings.ArrowKeys.Letters().Select(l => hold + "+" + l.ToUpperInvariant())) + " in other apps.";
                 Note(note);
+                // Windows locks the PC on Win+L before any program sees it.
+                if (settings.ArrowHold == ArrowHold.Win && settings.ArrowKeys.Letters().Contains("l"))
+                    Note("Windows keeps Win+L for locking the PC, so L cannot be an arrow with Win. Pick W A S D or another Hold.");
                 var taken = settings.ArrowKeysTakenByScroll;
                 if (taken.Length > 0) Note("Scroll while typing also uses " + Upper(taken) + ", so those combinations scroll instead. Pick another Hold there to keep both.");
             }
