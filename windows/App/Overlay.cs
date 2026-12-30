@@ -40,8 +40,16 @@ namespace HacKey
                 else if (badge.Role == "TaskbarItem") anchor = new Core.Point(local.MidX, local.Y + height / 3);
                 // A drop-down's value starts at its left edge: sit before it, however tall the box is.
                 else if (badge.Role == "ComboBox" && local.Width >= 80 * scale) anchor = new Core.Point(local.X + 5 * scale - width / 2, local.MidY);
-                // A link or a tight little button has no padding to sit on: end the badge where it begins.
-                else if (local.Width >= 80 * scale && local.Height <= (badge.Role == "Hyperlink" ? 36 : badge.Role == "Button" ? 24 : 0) * scale) anchor = new Core.Point(local.X - width / 2, local.MidY);
+                // An icon with its name underneath: the top corner is empty, the bottom is the name.
+                else if ((badge.Role == "ListItem" || badge.Role == Item.Openable) && local.Height >= 50 * scale && local.Width < 160 * scale)
+                    anchor = new Core.Point(local.X + width / 2, local.Y + height / 2);
+                // A link, check box or tight little button has no padding to sit on: end the badge where it begins.
+                else if (local.Width >= 80 * scale && local.Height <= BareHeight(badge.Role) * scale)
+                {
+                    // At the screen's edge there is no room in front, and pushed back it would cover the first letters.
+                    anchor = local.X >= width * 0.8 ? new Core.Point(local.X - width / 2, local.MidY)
+                        : new Core.Point(local.X + width / 2, local.MaxY + height / 2 - 2 * scale);
+                }
                 else anchor = Geometry.BadgeAnchor(local, width, height, scale);
                 var rect = Geometry.BadgeRect(anchor, width, height, screen.Width, screen.Height);
                 // The window's icon sits right above the first menu: keep its badge on the icon instead.
@@ -50,6 +58,11 @@ namespace HacKey
                 placed.Add(Geometry.StepAside(rect, placed, screen.Width, screen.Height, menus));
             }
             return placed;
+        }
+
+        private static int BareHeight(string role)
+        {
+            return role == "Hyperlink" || role == "CheckBox" || role == "RadioButton" ? 36 : role == "Button" ? 24 : 0;
         }
 
         private static GraphicsPath Round(RectangleF r, float radius)

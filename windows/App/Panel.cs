@@ -156,6 +156,8 @@ namespace HacKey
             _body.ResumeLayout();
             ResumeLayout();
             _body.AutoScrollPosition = new System.Drawing.Point(0, -scroll.Y);
+            // Or a dark panel gets a white scroll bar.
+            Native.SetWindowTheme(_body.Handle, _dark && !SystemInformation.HighContrast ? "DarkMode_Explorer" : "Explorer", null);
         }
 
         private Label AddLabel(string text, Font font, Color colour, int x, int width, Color back)
