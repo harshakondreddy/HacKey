@@ -309,6 +309,9 @@ namespace HacKey
                 if (name.Length > 0) LastApp = name;
             }
             if (_session.Mode == Mode.Idle || process == _modeProcess) return;
+            // These notices arrive late: one about a window that is no longer in front, while the app being
+            // labelled still is, must not take the labels down.
+            if (Native.ProcessOf(Native.GetForegroundWindow()) == _modeProcess) return;
             _modeProcess = process;
             // Not into HacKey itself or an app it is turned off in.
             if (!CanActivate())
@@ -316,7 +319,11 @@ namespace HacKey
                 Log.Line("left: " + Native.ProgramOf(window) + " came to the front");
                 Cancel();
             }
-            else Apply(_session.Follow());
+            else
+            {
+                Log.Line("followed " + Native.ProgramOf(window) + " to the front, was in " + _session.Mode);
+                Apply(_session.Follow());
+            }
         }
 
         private bool Ignored(string program) { return Settings.IgnoredApps.Contains(program); }
@@ -470,7 +477,7 @@ namespace HacKey
                         var kind = effect.Click;
                         _expectMenu = kind == ClickKind.Right;
                         Log.Line("click " + kind + " label '" + target.Label + "' " + target.Spot.Role + " '" + target.Spot.Title + "' at " + target.Spot.Frame);
-                        _scanner.Post(() => Settle(_scanner.Click(target, kind, () => _heldModifiers)));
+                        _scanner.Post(() => Settle(_scanner.Click(target, kind, HeldNow)));
                         break;
                     case EffectKind.FocusScrollArea:
                         if (effect.Index < 0 || effect.Index >= _targets.Count) break;

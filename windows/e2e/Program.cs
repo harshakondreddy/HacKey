@@ -117,10 +117,12 @@ namespace HacKey.E2E
         {
             if (Environment.GetEnvironmentVariable("GITHUB_ACTIONS") != "true") return;
             // Windows' own "temporary paging file" notice, which some runners show minutes after starting.
-            var notice = Sys.FindWindow("#32770", "System Properties");
-            if (notice != IntPtr.Zero && Sys.IsWindowVisible(notice))
+            // Closing it opens "Performance Options", which goes the same way.
+            foreach (var title in new[] { "System Properties", "Performance Options" })
             {
-                Say("    (closed the runner's 'System Properties' notice)");
+                var notice = Sys.FindWindow("#32770", title);
+                if (notice == IntPtr.Zero || !Sys.IsWindowVisible(notice)) continue;
+                Say("    (closed the runner's '" + title + "' window)");
                 Sys.PostMessage(notice, 0x10, IntPtr.Zero, IntPtr.Zero);
                 Interlocked.Increment(ref _straysClosed);
                 Thread.Sleep(1000);
