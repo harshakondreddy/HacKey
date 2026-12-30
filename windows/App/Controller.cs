@@ -139,7 +139,9 @@ namespace HacKey
                 while (true)
                 {
                     var watch = Stopwatch.StartNew();
-                    _ui.BeginInvoke((Action)(() => answered.Set()));
+                    // Gone once HacKey is quitting.
+                    try { _ui.BeginInvoke((Action)(() => answered.Set())); }
+                    catch (InvalidOperationException) { return; }
                     // Say so while it is still stuck, or a hang that never ends leaves no trace.
                     while (!answered.WaitOne(2000)) Log.Line("stalling " + watch.ElapsedMilliseconds + "ms");
                     if (watch.ElapsedMilliseconds > 500) Log.Line("stalled " + watch.ElapsedMilliseconds + "ms");
@@ -435,6 +437,8 @@ namespace HacKey
         private void UpdateHere(Settings settings, bool capitals)
         {
             var told = Normalize(settings);
+            // A change made with the mouse may take away the row that was waiting for keys.
+            _router.StartRecording(null);
             Cancel();
             var before = _session.Settings;
             // Once Caps Lock is given another job there is no key left to switch capitals off with.

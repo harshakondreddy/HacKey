@@ -229,6 +229,12 @@ namespace HacKey.Core
             }
             var press = original;
             var settings = Settings;
+            // The second Click shortcut is not shown anywhere: it gives way to arrow keys the person switched on.
+            if (Session.Mode == Mode.Idle && settings.ClickSecondary.Matches(original) && !settings.ClickPrimary.Matches(original))
+            {
+                var arrow = settings.ArrowLayerOutput(original);
+                if (arrow != null && !AppIgnored()) { outcome.Send = arrow; return true; }
+            }
             var shortcuts = new List<KeyCombo> { settings.ClickPrimary, settings.ClickSecondary };
             if (settings.ScrollModeEnabled) shortcuts.Add(settings.Scroll);
             // Right after the shortcut people still hold Ctrl+Shift while typing; ignore those until released.

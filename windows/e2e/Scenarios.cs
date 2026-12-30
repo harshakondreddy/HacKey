@@ -355,7 +355,7 @@ namespace HacKey.E2E
             Start();
             Check("1920x1080: labels and click", () => { Show(); Shot("1080p"); Choose("alpha"); Got("click:Alpha Button"); });
             // Undocumented but long-standing: what the Settings app calls "Scale". Steps relative to the recommended value.
-            for (int step = 1; step <= 2; step++)
+            for (int step = 1; step <= 3; step++)
             {
                 SystemParametersInfo(0x009F, step, IntPtr.Zero, 1);
                 Thread.Sleep(4000);
@@ -366,6 +366,8 @@ namespace HacKey.E2E
                 Start(s => s.LabelSize = LabelSize.Large);
                 Check(percent + "% scaling, started there: the click lands", () => { Show(); Shot("scale-" + percent); Choose("alpha"); Got("click:Alpha Button"); });
                 Check(percent + "% scaling: the panel", () => { OpenPanel(); Shot("scale-" + percent + "-panel"); Sys.Press(Esc); }, false);
+                Start(s => s.Appearance = AppearanceMode.Dark);
+                Check(percent + "% scaling: the dark panel and labels", () => { OpenPanel(); Shot("scale-" + percent + "-panel-dark"); Sys.Press(Esc); Fresh(); Show(); Shot("scale-" + percent + "-dark"); Choose("alpha"); }, false);
             }
             SystemParametersInfo(0x009F, 0, IntPtr.Zero, 1);
             Thread.Sleep(3000);

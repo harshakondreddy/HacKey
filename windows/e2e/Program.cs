@@ -734,6 +734,35 @@ namespace HacKey.E2E
                 Use("Search by name");
                 WaitFor(() => !Saved().LabelsOnlyMode, 3000, "not saved");
             }, false);
+            Check("the keyboard stays put after a change; arrows elsewhere leave the appearance; Esc closes only a list", () =>
+            {
+                OpenPanel();
+                PanelElement("Continuous mode").SetFocus();
+                Thread.Sleep(300);
+                Sys.Press(Vk.Space);
+                WaitFor(() => Saved().ContinuousMode, 4000, "Space did not switch it on");
+                Thread.Sleep(600);
+                // No Tab, no focusing again: the panel was rebuilt and must have kept the keyboard there.
+                Sys.Press(Vk.Space);
+                WaitFor(() => !Saved().ContinuousMode, 4000, "focus was lost after the change");
+                Thread.Sleep(600);
+                var before = Saved().Appearance;
+                PanelElement("Shortcut: Ctrl+Shift+K").SetFocus();
+                Thread.Sleep(300);
+                for (int i = 0; i < 3; i++) Sys.Press(Vk.Up);
+                Thread.Sleep(600);
+                Expect(Saved().Appearance == before, "arrow keys changed the appearance");
+                PanelElement("Label size").SetFocus();
+                Thread.Sleep(300);
+                Sys.Press(Alt, Vk.Down);
+                Thread.Sleep(600);
+                Sys.Press(Esc);
+                Thread.Sleep(600);
+                Expect(Sys.IsWindowVisible(Sys.FindWindow(null, "HacKey")), "Esc closed the panel, not just the list");
+                Sys.Press(Esc);
+                WaitFor(() => !Sys.IsWindowVisible(Sys.FindWindow(null, "HacKey")), 5000, "Esc did not close the panel");
+                OpenPanel();
+            }, false);
             Check("recording a shortcut, refusing a system one, resetting", () =>
             {
                 Use("Shortcut: Ctrl+Shift+K");

@@ -158,7 +158,8 @@ namespace HacKey.Core
             s.Appearance = Choice(map, "appearance", s.Appearance);
             s.LabelSize = Choice(map, "labelSize", s.LabelSize);
             s.CapsLockAsOption = Flag(map, "capsLockAsOption", s.CapsLockAsOption);
-            s.CapsLockTogglesArrows = Flag(map, "capsLockTogglesArrows", s.CapsLockTogglesArrows);
+            // Caps Lock has one job: a hand-edited file cannot give it two.
+            s.CapsLockTogglesArrows = Flag(map, "capsLockTogglesArrows", s.CapsLockTogglesArrows) && !s.CapsLockAsOption;
             s.RunAsAdmin = Flag(map, "runAsAdmin", s.RunAsAdmin);
             s.WelcomeShown = Flag(map, "welcomeShown", s.WelcomeShown);
             s.ScrollSpeed = Number(map, "scrollSpeed", s.ScrollSpeed, 1, 1200);

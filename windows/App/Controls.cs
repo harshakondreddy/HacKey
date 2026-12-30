@@ -137,8 +137,14 @@ namespace HacKey
             g.Clear(BackColor);
             var r = new RectangleF(0.5f, 0.5f, Width - 2, Height - 2);
             Theme.Box(g, r, _radius, _over ? _theme.ControlHover : _theme.Control, _over && _theme.Contrast ? _theme.Accent : _theme.ControlStroke);
-            TextRenderer.DrawText(g, Text, Font, ClientRectangle, _theme.Text,
-                TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter | TextFormatFlags.NoPrefix | TextFormatFlags.SingleLine);
+            const TextFormatFlags flags = TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter | TextFormatFlags.NoPrefix
+                | TextFormatFlags.SingleLine | TextFormatFlags.EndEllipsis;
+            // A long shortcut gets smaller letters before it gets cut.
+            if (TextRenderer.MeasureText(g, Text, Font, Size.Empty, TextFormatFlags.NoPrefix).Width <= Width - 6)
+                TextRenderer.DrawText(g, Text, Font, ClientRectangle, _theme.Text, flags);
+            else
+                using (var small = new Font(Font.FontFamily, Font.Size * 0.78f, Font.Style, Font.Unit))
+                    TextRenderer.DrawText(g, Text, small, ClientRectangle, _theme.Text, flags);
             if (Focused && ShowFocusCues)
                 using (var path = Theme.Round(RectangleF.Inflate(r, -2, -2), _radius))
                 using (var pen = new Pen(_theme.Text, 1)) g.DrawPath(pen, path);
@@ -190,6 +196,16 @@ namespace HacKey
         }
 
         public Color Behind;
+
+        /// <summary>Over a closed list the wheel scrolls the panel: it must not change a setting on the way past.</summary>
+        protected override void OnMouseWheel(MouseEventArgs e)
+        {
+            if (DroppedDown) { base.OnMouseWheel(e); return; }
+            var handled = e as HandledMouseEventArgs;
+            if (handled != null) handled.Handled = true;
+            var page = Parent as ScrollableControl;
+            if (page != null) page.AutoScrollPosition = new Point(0, -page.AutoScrollPosition.Y - e.Delta);
+        }
 
         protected override void OnSelectedIndexChanged(EventArgs e) { base.OnSelectedIndexChanged(e); Invalidate(); }
         protected override void OnGotFocus(EventArgs e) { base.OnGotFocus(e); Invalidate(); }

@@ -20,6 +20,8 @@ namespace HacKey
         private static readonly Bitmap Logo = LoadLogo();
         private readonly System.Windows.Forms.Panel _body = new System.Windows.Forms.Panel { AutoScroll = true, Dock = DockStyle.Fill };
         private int _y;
+        private readonly Dictionary<Tuple<int, FontStyle>, Font> _fonts = new Dictionary<Tuple<int, FontStyle>, Font>();
+        private readonly ToolTip _tips = new ToolTip();
 
         private static readonly Tuple<string, int>[] Speeds =
             { Tuple.Create("Slow", 60), Tuple.Create("Normal", 120), Tuple.Create("Fast", 240), Tuple.Create("Very fast", 480) };
@@ -64,6 +66,7 @@ namespace HacKey
             _scale = Native.ScaleAt(cursor.X, cursor.Y);
             // "Show desktop" and friends can leave it minimised, where new bounds are ignored.
             WindowState = FormWindowState.Normal;
+            Windows10.LookAtLoginAgain();
             Rebuild();
             int height = Math.Min(_y + S(2), area.Height - S(16));
             Bounds = new Rectangle(area.Right - S(376) - S(8), area.Bottom - height - S(8), S(376), height);
@@ -114,7 +117,8 @@ namespace HacKey
         protected override void OnKeyDown(KeyEventArgs e)
         {
             base.OnKeyDown(e);
-            if (e.KeyCode == Keys.Escape) HidePanel("Esc");
+            var list = ActiveControl as ComboBox;
+            if (e.KeyCode == Keys.Escape && (list == null || !list.DroppedDown)) HidePanel("Esc");
         }
 
         protected override void OnFormClosing(FormClosingEventArgs e)
@@ -123,13 +127,22 @@ namespace HacKey
             base.OnFormClosing(e);
         }
 
-        private Font Px(float size, FontStyle style = FontStyle.Regular) { return new Font(Theme.TextFont, (float)(size * _scale), style, GraphicsUnit.Pixel); }
+        /// <summary>The panel is rebuilt after every change: the same few fonts serve every time.</summary>
+        private Font Px(float size, FontStyle style = FontStyle.Regular)
+        {
+            var key = Tuple.Create((int)Math.Round(size * _scale * 10), style);
+            Font font;
+            if (!_fonts.TryGetValue(key, out font)) _fonts[key] = font = new Font(Theme.TextFont, (float)(size * _scale), style, GraphicsUnit.Pixel);
+            return font;
+        }
 
         public void Rebuild()
         {
             var appearance = _controller.Settings.Appearance;
             _theme = new Theme(appearance == AppearanceMode.Dark || appearance == AppearanceMode.System && Windows10.DarkTheme);
             var scroll = _body.AutoScrollPosition;
+            // Keyboard and screen-reader users stay on the control they just used.
+            var had = Visible ? FocusKey(ActiveControl) : null;
             SuspendLayout();
             _body.SuspendLayout();
             foreach (var old in _body.Controls.Cast<Control>().ToList()) { _body.Controls.Remove(old); old.Dispose(); }
@@ -139,9 +152,43 @@ namespace HacKey
             Build();
             _body.ResumeLayout();
             ResumeLayout();
+            if (Visible) FitHeight();
+            if (had != null)
+            {
+                var again = Inside(_body).FirstOrDefault(c => FocusKey(c) == had);
+                if (again != null) ActiveControl = again;
+            }
             _body.AutoScrollPosition = new System.Drawing.Point(0, -scroll.Y);
             // Or a dark panel gets a white scroll bar.
             Native.SetWindowTheme(_body.Handle, _theme.Dark && !_theme.Contrast ? "DarkMode_Explorer" : "Explorer", null);
+        }
+
+        private static IEnumerable<Control> Inside(Control parent)
+        {
+            foreach (Control child in parent.Controls)
+            {
+                yield return child;
+                foreach (var inner in Inside(child)) yield return inner;
+            }
+        }
+
+        /// <summary>Names a control across rebuilds: its row, and which of that name it is.</summary>
+        private string FocusKey(Control control)
+        {
+            if (control == null || control.AccessibleName == null) return null;
+            // The bar has one stop: the chosen part. Focusing another would choose it.
+            if (control is Segment) return ((Segment)control).Checked ? "Appearance" : null;
+            var name = control.AccessibleName.Split(':')[0];
+            var same = Inside(_body).Where(c => c.AccessibleName != null && c.AccessibleName.Split(':')[0] == name).ToList();
+            return name + "#" + same.IndexOf(control);
+        }
+
+        /// <summary>Tall enough for what is shown now, standing on the same bottom edge.</summary>
+        private void FitHeight()
+        {
+            var area = Screen.FromControl(this).WorkingArea;
+            int height = Math.Min(_y + S(2), area.Height - S(16));
+            if (height != Height) SetBounds(Left, area.Bottom - height - S(8), Width, height);
         }
 
         private Label AddLabel(string text, Font font, Color colour, int x, int width, Color back)
@@ -246,6 +293,7 @@ namespace HacKey
             bool recording = _controller.Router.Recording == slot;
             var button = NewButton(recording ? "Press keys (Esc cancels)" : combo.Display, 174, 158, _theme.Card);
             button.AccessibleName = title + ": " + button.Text;
+            _tips.SetToolTip(button, button.Text);
             button.Click += (s, e) => Deferred(() =>
             {
                 _controller.Record(recording ? (ShortcutSlot?)null : slot);
@@ -268,13 +316,13 @@ namespace HacKey
                 var segment = new Segment(_theme)
                 {
                     Text = mode.ToString(), AccessibleName = "Appearance " + mode, Font = Px(13), BackColor = _theme.Card,
-                    Checked = mode == current, Bounds = new Rectangle(S(12 + i * width + 3), _y + S(3), S(width - 5), S(26)), UseMnemonic = false,
+                    Checked = mode == current, Bounds = new Rectangle(S(i * width + 3), S(3), S(width - 5), S(26)), UseMnemonic = false,
                 };
                 segment.CheckedChanged += (s, e) => { if (segment.Checked) Deferred(() => Change(x => x.Appearance = mode)); };
-                _body.Controls.Add(segment);
+                // Inside the bar, so arrow keys move within it and never from another control into it.
+                track.Controls.Add(segment);
             }
             _body.Controls.Add(track);
-            track.SendToBack();
             _y += S(32);
         }
 
@@ -352,6 +400,10 @@ namespace HacKey
                 if (settings.ArrowHold != ArrowHold.Ctrl) note += " Add Ctrl to jump to the start or end.";
                 note += " This replaces " + string.Join(", ", settings.ArrowKeys.Letters().Select(l => hold + "+" + l.ToUpperInvariant())) + " in other apps.";
                 Note(note);
+                var click = settings.ClickPrimary;
+                if (click.Extra.Length == 0 && (click.Modifiers & settings.ArrowHold.Modifier()) != 0
+                    && settings.ArrowKeys.Letters().Any(l => char.ToUpperInvariant(l[0]) == click.Code))
+                    Note(click.Display + " opens Click mode, so it is not an arrow.");
                 // Windows locks the PC on Win+L before any program sees it.
                 if (settings.ArrowHold == ArrowHold.Win && settings.ArrowKeys.Letters().Contains("l"))
                     Note("Windows keeps Win+L for locking the PC, so L cannot be an arrow with Win. Pick W A S D or another Hold.");

@@ -571,6 +571,14 @@ public class SettingsTests
         Assert.Equal(speed, s.ScrollSpeed);
     }
 
+    [Fact] public void CapsLockHasOneJobAndABadEscapeIsAFormatError()
+    {
+        var both = Settings.FromJson("{\"capsLockAsOption\":true,\"capsLockTogglesArrows\":true}");
+        Assert.True(both.CapsLockAsOption);
+        Assert.False(both.CapsLockTogglesArrows);
+        Assert.Throws<System.FormatException>(() => Settings.FromJson("{\"a\":\"\\u-001\"}"));
+    }
+
     [Fact] public void BareLetterIsRejectedButShiftAndFunctionKeysAreAllowed()
     {
         var bare = Settings.FromJson("{\"clickActivationPrimary\": {\"keyCode\": 65, \"modifiers\": []}}");
@@ -665,6 +673,18 @@ public class RouterTests
     Router New(Settings settings = null) => new Router(new Session(settings));
     Outcome Down(Router r, int vk, int scan = 0) => r.Key(vk, scan, true, _time += 0.01);
     Outcome Up(Router r, int vk, int scan = 0) => r.Key(vk, scan, false, _time += 0.01);
+
+    [Fact] public void TheHiddenSecondShortcutGivesWayToArrowKeys()
+    {
+        var r = New(new Settings { ArrowLayerEnabled = true });
+        Down(r, Vk.LControl); Down(r, Vk.LAlt);
+        var outcome = Down(r, Vk.K);
+        Assert.Equal(new KeyCombo(Vk.End, Mods.Ctrl), outcome.Send);
+        Assert.Equal(Mode.Idle, r.Session.Mode);
+        r = New();
+        Down(r, Vk.LControl); Down(r, Vk.LAlt); Down(r, Vk.K);
+        Assert.Equal(Mode.Click, r.Session.Mode);
+    }
 
     [Fact] public void AShortcutThatNowScrollsCannotBeRecorded()
     {

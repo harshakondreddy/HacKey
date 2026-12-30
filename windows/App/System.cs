@@ -120,6 +120,9 @@ namespace HacKey
         // Asking about the task starts a program, far too slow to do on the keyboard hook's thread every time.
         private static volatile object _opensAtLogin;
 
+        /// <summary>Task Manager can change it behind HacKey's back: look again when the panel opens.</summary>
+        public static void LookAtLoginAgain() { _opensAtLogin = null; }
+
         public static bool OpensAtLogin
         {
             get

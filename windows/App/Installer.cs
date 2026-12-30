@@ -35,6 +35,9 @@ namespace HacKey
 
         public static int Setup()
         {
+            var newer = NewerInstalled();
+            if (newer != null && MessageBox.Show("HacKey " + newer + " is installed, which is newer than this one (" + Program.Version + "). Replace it with the older one?",
+                    "Install HacKey", MessageBoxButtons.OKCancel, MessageBoxIcon.Warning, MessageBoxDefaultButton.Button2) != DialogResult.OK) return 1;
             if (MessageBox.Show("Install HacKey " + Program.Version + " for your account? No administrator rights are needed.\n\n"
                     + "It lives next to the clock. Uninstall it any time from Installed apps.", "Install HacKey",
                     MessageBoxButtons.OKCancel, MessageBoxIcon.Question) != DialogResult.OK) return 1;
@@ -43,6 +46,8 @@ namespace HacKey
             if (problem != null)
             {
                 MessageBox.Show("HacKey could not be installed. " + problem, "Install HacKey", MessageBoxButtons.OK, MessageBoxIcon.Error);
+                // The copy that was asked to quit comes back.
+                if (File.Exists(Target)) Process.Start(Target);
                 return 1;
             }
             // The new icon is usually out of sight among the hidden ones: open the panel, so that pressing
@@ -50,6 +55,16 @@ namespace HacKey
             Native.AllowSetForegroundWindow(-1);
             Process.Start(Target, "--welcome");
             return 0;
+        }
+
+        private static string NewerInstalled()
+        {
+            using (var key = Registry.CurrentUser.OpenSubKey(Key))
+            {
+                var there = key == null ? null : key.GetValue("DisplayVersion") as string;
+                Version installed, mine;
+                return there != null && File.Exists(Target) && Version.TryParse(there, out installed) && Version.TryParse(Program.Version, out mine) && installed > mine ? there : null;
+            }
         }
 
         /// <summary>Returns why it failed, or null.</summary>
@@ -133,7 +148,7 @@ namespace HacKey
             Registry.CurrentUser.DeleteSubKey(Key, false);
             // This process may be the installed exe: delete the files once it has gone. Only HacKey's own
             // files are named, and the folder goes only if nothing else is in it.
-            Process.Start(new ProcessStartInfo("cmd.exe", "/c ping -n 3 127.0.0.1 >nul & del /f /q \"" + Target + "\" \"" + Target + ".old\" & rmdir \"" + Folder + "\"")
+            Process.Start(new ProcessStartInfo("cmd.exe", "/c ping -n 3 127.0.0.1 >nul & del /f /q \"" + Target + "\" \"" + Target + ".old\" \"" + Target + ".new\" & rmdir \"" + Folder + "\"")
             { CreateNoWindow = true, UseShellExecute = false, WorkingDirectory = Path.GetTempPath() });
             return 0;
         }

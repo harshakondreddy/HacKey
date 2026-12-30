@@ -232,7 +232,7 @@ namespace HacKey
             {
                 var release = await Updater.Check();
                 if (release == null) MessageBox.Show("Version " + Program.Version + " is the newest.", "HacKey is up to date");
-                else await Updater.Install(release);
+                else await Updater.Install(release, Quit);
             }
             catch (Exception error)
             {

@@ -52,7 +52,8 @@ namespace HacKey
         }
 
         /// <summary>Replaces the running exe with the release's, then relaunches it.</summary>
-        public static async Task Install(Releases.Release release)
+        /// <param name="quit">Ends the UI thread only: Application.Exit would pull the hooks' thread away too.</param>
+        public static async Task Install(Releases.Release release, Action quit)
         {
             if (release.ZipUrl == null || release.SumsUrl == null) throw new InvalidOperationException("Release " + release.Tag + " has no download yet. Try again in a few minutes.");
             var data = await Download(release.ZipUrl);
@@ -78,11 +79,15 @@ namespace HacKey
             // Started again the way it was started.
             var keep = Environment.GetCommandLineArgs().Skip(1).Where(a => a != "--restart" && a != "--after-update").Select(a => "\"" + a + "\"");
             Process.Start(current, string.Join(" ", keep.Concat(new[] { "--after-update" })));
-            Application.Exit();
+            quit();
         }
 
         public static async void CleanUp()
         {
+            // Left by an update that did not finish.
+            try { File.Delete(Application.ExecutablePath + ".new"); }
+            catch (IOException) { }
+            catch (UnauthorizedAccessException) { }
             var old = Application.ExecutablePath + ".old";
             // Right after an update the old copy may still be on its way out.
             for (int attempt = 0; attempt < 10 && File.Exists(old); attempt++)

@@ -102,7 +102,10 @@ namespace HacKey.Core
                     case 'f': text.Append('\f'); break;
                     case 'u':
                         if (at + 4 > s.Length) throw new FormatException("bad escape");
-                        text.Append((char)Convert.ToInt32(s.Substring(at, 4), 16));
+                        int code;
+                        if (!int.TryParse(s.Substring(at, 4), System.Globalization.NumberStyles.AllowHexSpecifier, System.Globalization.CultureInfo.InvariantCulture, out code))
+                            throw new FormatException("bad escape");
+                        text.Append((char)code);
                         at += 4;
                         break;
                     default: text.Append(e); break;
