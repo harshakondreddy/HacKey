@@ -243,8 +243,11 @@ namespace HacKey.E2E
         private static void TrayTests()
         {
             Start();
-            // Ends the whole desktop shell: only ever on a throwaway runner.
-            if (Environment.GetEnvironmentVariable("GITHUB_ACTIONS") == "true")
+            // Ends the whole desktop shell: only ever on a throwaway runner. The ARM image does not recover from
+            // it: afterwards no window of any later step can be brought forward.
+            if (Environment.GetEnvironmentVariable("RUNNER_ARCH") == "ARM64")
+                Say("NOT TESTED an Explorer restart: the ARM runner's desktop does not come back usable");
+            else if (Environment.GetEnvironmentVariable("GITHUB_ACTIONS") == "true")
                 Check("after Explorer restarts: the icon is back, and the taskbar is labelled again", () =>
                 {
                     var old = Process.GetProcessesByName("explorer").Select(p => p.Id).ToArray();

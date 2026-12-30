@@ -143,3 +143,5 @@ Not covered, needs a person at a real PC:
 
 The ARM runner opens its own WSL install window on a timer. A check it demonstrably interrupted
 is repeated once and marked RETRY in the log.
+
+An Explorer restart is tested on x64 only: the ARM runner's desktop does not come back usable after it.
