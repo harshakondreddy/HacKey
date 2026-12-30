@@ -146,3 +146,99 @@ jobs:
           path: |
             session.mkv
             env-out/**
+
+  # What a person downloads: the program, and the same program named so that opening it installs it.
+  package:
+    name: package
+    runs-on: windows-latest
+    defaults:
+      run:
+        shell: pwsh
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: 10.0.x
+      - name: Build
+        run: |
+          dotnet build windows/App -c Release
+          New-Item -ItemType Directory dist | Out-Null
+          Copy-Item windows\App\bin\Release\net48\HacKey.exe dist\HacKey.exe
+          Copy-Item windows\App\bin\Release\net48\HacKey.exe dist\HacKey-Setup.exe
+          Get-FileHash dist\*.exe | ForEach-Object { "$($_.Hash.ToLower())  $(Split-Path $_.Path -Leaf)" } | Tee-Object dist\SHA256SUMS.txt
+      - uses: actions/upload-artifact@v4
+        with:
+          name: HacKey-windows
+          path: dist/*
+          if-no-files-found: error
+
+  # A clean machine, the built download, and everything that is asked on the way in and out.
+  first-install:
+    name: first install (${{ matrix.os }})
+    needs: package
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [windows-latest, windows-11-arm, windows-2022]
+    timeout-minutes: 25
+    defaults:
+      run:
+        shell: pwsh
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: 10.0.x
+      - name: Build the test program
+        run: dotnet build windows/e2e -c Release
+      - uses: actions/download-artifact@v4
+        with:
+          name: HacKey-windows
+          path: download
+      - name: What this machine would ask
+        run: |
+          $system = 'HKLM:\SOFTWARE\Microsoft\Windows\CurrentVersion\Policies\System'
+          "UAC on: " + (Get-ItemProperty $system).EnableLUA
+          Get-Content download\SHA256SUMS.txt
+          try { "Defender: " + (Get-MpComputerStatus).AntivirusEnabled; Start-MpScan -ScanType CustomScan -ScanPath "$PWD\download"; "threats: " + @(Get-MpThreatDetection).Count } catch { "Defender not available: $_" }
+      - name: Standard user, no administrator rights
+        run: |
+          $password = ConvertTo-SecureString ([guid]::NewGuid().ToString() + "aA1!") -AsPlainText -Force
+          New-LocalUser hacktester -Password $password | Out-Null
+          Add-LocalGroupMember -Group Users -Member hacktester
+          $shared = "C:\Users\Public\hackey-test"
+          New-Item -ItemType Directory $shared -Force | Out-Null
+          Copy-Item download\HacKey-Setup.exe $shared
+          $user = [pscredential]::new("$env:COMPUTERNAME\hacktester", $password)
+          $run = Start-Process "$shared\HacKey-Setup.exe" -ArgumentList '--install', '--quiet' -Credential $user -LoadUserProfile -WorkingDirectory $shared -PassThru -Wait
+          "exit code " + $run.ExitCode
+          if (-not (Test-Path C:\Users\hacktester\AppData\Local\Programs\HacKey\HacKey.exe)) { throw "not installed for the standard user" }
+          "installed for a standard user"
+      - name: Download, open, install, use, uninstall
+        timeout-minutes: 10
+        run: |
+          # As a browser leaves it, with SmartScreen switched on as it is on a home PC.
+          Set-Content download\HacKey-Setup.exe -Stream Zone.Identifier -Value "[ZoneTransfer]`r`nZoneId=3"
+          $policy = 'HKLM:\SOFTWARE\Policies\Microsoft\Windows\System'
+          New-Item $policy -Force | Out-Null
+          Set-ItemProperty $policy EnableSmartScreen 1 -Type DWord
+          Set-ItemProperty $policy ShellSmartScreenLevel Warn
+          .\windows\e2e\bin\Release\net48\HacKeyE2E.exe download\HacKey-Setup.exe install-out install
+      - name: Screenshots in the log
+        if: ${{ !cancelled() }}
+        run: |
+          Get-ChildItem install-out -Filter *.png -ErrorAction SilentlyContinue | ForEach-Object {
+            "SHOT-BEGIN $($_.BaseName)"
+            [Convert]::ToBase64String([IO.File]::ReadAllBytes($_.FullName))
+            "SHOT-END"
+          }
+      - uses: actions/upload-artifact@v4
+        if: ${{ !cancelled() }}
+        with:
+          name: first-install-${{ matrix.os }}
+          path: install-out/*

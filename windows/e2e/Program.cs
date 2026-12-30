@@ -57,6 +57,7 @@ namespace HacKey.E2E
                 if (only == "all" || only == "panel") PanelTests();
                 if (only == "all" || wanted("tray")) TrayTests();
                 if (only == "all" || only == "apps") AppTests();
+                if (only == "install") InstallTests();
                 if (only == "update") UpdateTest(Path.GetFullPath(args[3]));
             }
             catch (Exception error) { _failed++; Say("FAIL harness: " + error); }

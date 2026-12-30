@@ -83,6 +83,7 @@ namespace HacKey
             return name.ToString();
         }
 
+        [DllImport("kernel32.dll", CharSet = CharSet.Unicode)] public static extern bool DeleteFile(string path);
         [DllImport("uxtheme.dll", CharSet = CharSet.Unicode)] public static extern int SetWindowTheme(IntPtr window, string app, string classes);
         [DllImport("kernel32.dll")] private static extern IntPtr OpenProcess(int access, bool inherit, int id);
         [DllImport("kernel32.dll")] private static extern bool CloseHandle(IntPtr handle);

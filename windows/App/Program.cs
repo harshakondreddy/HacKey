@@ -72,6 +72,11 @@ namespace HacKey
                 return 0;
             }
 
+            // The same program under the name "setup": opening it offers to install.
+            if (args.Length == 0 && !Installer.RunningInstalled
+                && Path.GetFileNameWithoutExtension(Application.ExecutablePath).IndexOf("setup", StringComparison.OrdinalIgnoreCase) >= 0)
+                return Installer.Setup();
+
             // One copy per user session; a second start opens the first one's panel.
             bool first;
             using (var mutex = OwnMutex(@"Local\HacKey", out first))

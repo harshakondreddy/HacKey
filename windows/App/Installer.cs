@@ -33,13 +33,35 @@ namespace HacKey
             get { return string.Equals(Application.ExecutablePath, Target, StringComparison.OrdinalIgnoreCase); }
         }
 
+        public static int Setup()
+        {
+            if (MessageBox.Show("Install HacKey " + Program.Version + " for your account? No administrator rights are needed.\n\n"
+                    + "It lives next to the clock. Uninstall it any time from Installed apps.", "Install HacKey",
+                    MessageBoxButtons.OKCancel, MessageBoxIcon.Question) != DialogResult.OK) return 1;
+            AskRunningCopyToQuit();
+            var problem = Install();
+            if (problem != null)
+            {
+                MessageBox.Show("HacKey could not be installed. " + problem, "Install HacKey", MessageBoxButtons.OK, MessageBoxIcon.Error);
+                return 1;
+            }
+            Process.Start(Target);
+            return 0;
+        }
+
         /// <summary>Returns why it failed, or null.</summary>
         public static string Install()
         {
             try
             {
                 Directory.CreateDirectory(Folder);
-                if (!RunningInstalled) File.Copy(Application.ExecutablePath, Target, true);
+                if (!RunningInstalled)
+                {
+                    File.Copy(Application.ExecutablePath, Target, true);
+                    // The "downloaded from the internet" mark travels with the copy, and the person has
+                    // already answered for it: the installed program must not ask again.
+                    Native.DeleteFile(Target + ":Zone.Identifier");
+                }
                 MakeShortcut();
                 Register();
                 // A startup entry must follow the program to where it now lives.
