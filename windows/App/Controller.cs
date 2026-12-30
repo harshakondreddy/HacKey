@@ -106,7 +106,7 @@ namespace HacKey
             // Also raised for the charger and the battery level: nothing was missed then.
             if (e.Mode != PowerModes.StatusChange) Guard(Recover);
         }
-        private void OnDisplayChanged(object sender, EventArgs e) { Guard(Cancel); }
+        private void OnDisplayChanged(object sender, EventArgs e) { Guard(() => Cancel()); }
 
         /// <summary>Lock screen or sleep: releases were missed and labels are stale.</summary>
         private void Recover()
@@ -424,7 +424,12 @@ namespace HacKey
             }));
         }
 
-        public void Cancel() { Apply(_session.Deactivate()); }
+        public void Cancel([System.Runtime.CompilerServices.CallerMemberName] string why = null)
+        {
+            if (_session.Mode != Mode.Idle && Log.Path != null)
+                Log.Line(why + " ended " + _session.Mode + " mode, in front " + Native.ClassOf(Native.GetForegroundWindow()));
+            Apply(_session.Deactivate());
+        }
 
         private void Later(int milliseconds, Action action)
         {
