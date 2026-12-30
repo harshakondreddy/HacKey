@@ -377,6 +377,23 @@ namespace HacKey.E2E
                 Thread.Sleep(300);
                 Expect(!Sys.InMenuMode, "the menu bar lit up");
             });
+            Check("twenty Alt+letter picks in a row, Alt let go at once, never light the menu", () =>
+            {
+                for (int i = 0; i < 20; i++)
+                {
+                    _fixture.ClearRecorded();
+                    var label = LabelOf(Show(), "Alpha Button");
+                    Sys.Down(Alt);
+                    Sys.Type(label);
+                    // Let go at a different moment each time: during the click as well as after it.
+                    Thread.Sleep(i * 7);
+                    Sys.Up(Alt);
+                    Got("click:Alpha Button");
+                    Thread.Sleep(250);
+                    Expect(!Sys.InMenuMode, "pick " + (i + 1) + ": the menu bar lit up");
+                    Expect((Sys.GetAsyncKeyState(Alt) & 0x8000) == 0, "pick " + (i + 1) + ": Alt is stuck down");
+                }
+            });
             Check("Tab moves the highlight to the next match", () =>
             {
                 Show();
@@ -533,6 +550,22 @@ namespace HacKey.E2E
             });
 
             Start(s => s.TypingScrollEnabled = true);
+            Check("forty Alt scrolls, Alt let go at different moments, never light the menu or stick", () =>
+            {
+                ClickOn(_fixture.Notes);
+                Point(_fixture.Long);
+                for (int i = 0; i < 40; i++)
+                {
+                    Sys.Down(Alt);
+                    Sys.Press(i % 2 == 0 ? Quote : Semicolon);
+                    Thread.Sleep(i % 8 * 9);
+                    Sys.Up(Alt);
+                    Thread.Sleep(200);
+                    Expect(!Sys.InMenuMode, "scroll " + (i + 1) + ": the menu bar lit up");
+                    Expect((Sys.GetAsyncKeyState(Alt) & 0x8000) == 0, "scroll " + (i + 1) + ": Alt is stuck down");
+                }
+                Expect(Notes == "", "typed '" + Notes + "'");
+            });
             Check("Alt+' scrolls down and Alt+; scrolls up under the pointer", () =>
             {
                 _fixture.Do(() => { _fixture.Long.Select(0, 0); _fixture.Long.ScrollToCaret(); });
