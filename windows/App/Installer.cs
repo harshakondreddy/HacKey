@@ -138,7 +138,17 @@ namespace HacKey
             EventWaitHandle quit;
             if (!EventWaitHandle.TryOpenExisting(@"Local\HacKey.quit", out quit)) return;
             using (quit) quit.Set();
-            Thread.Sleep(1500);
+            // Until it has really gone (its program file stays locked until then), for at most ten seconds.
+            var watch = Stopwatch.StartNew();
+            do
+            {
+                Thread.Sleep(250);
+                Mutex running;
+                if (!Mutex.TryOpenExisting(@"Local\HacKey", out running)) break;
+                running.Dispose();
+            } while (watch.ElapsedMilliseconds < 10000);
+            // The mutex goes a moment before the process does.
+            Thread.Sleep(750);
         }
     }
 }

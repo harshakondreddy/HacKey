@@ -161,6 +161,17 @@ namespace HacKey.E2E
                 Sys.Press(Enter);
                 Got("click:Alpha Button");
             }, false);
+            Check("opening the setup file again replaces the running copy, leaving one", () =>
+            {
+                var before = Process.GetProcessesByName("HacKey").Select(p => p.Id).ToArray();
+                var known = Present();
+                Explorer(_exe);
+                Answer("setup-again", known, () => InstalledRunning() && !Process.GetProcessesByName("HacKey").Any(p => before.Contains(p.Id)));
+                Thread.Sleep(3000);
+                Expect(InstalledRunning(), "the installed copy is not running");
+                Expect(Process.GetProcessesByName("HacKey").Length == 1, Process.GetProcessesByName("HacKey").Length + " copies are running");
+                Sys.Press(Esc);
+            }, false);
             Check("no firewall rule was added", () =>
             {
                 var ask = new ProcessStartInfo("netsh.exe", "advfirewall firewall show rule name=all verbose") { UseShellExecute = false, RedirectStandardOutput = true, CreateNoWindow = true };
