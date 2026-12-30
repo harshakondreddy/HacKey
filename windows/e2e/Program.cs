@@ -115,8 +115,18 @@ namespace HacKey.E2E
 
         private static void CloseStrays()
         {
+            if (Environment.GetEnvironmentVariable("GITHUB_ACTIONS") != "true") return;
+            // Windows' own "temporary paging file" notice, which some runners show minutes after starting.
+            var notice = Sys.FindWindow("#32770", "System Properties");
+            if (notice != IntPtr.Zero && Sys.IsWindowVisible(notice))
+            {
+                Say("    (closed the runner's 'System Properties' notice)");
+                Sys.PostMessage(notice, 0x10, IntPtr.Zero, IntPtr.Zero);
+                Interlocked.Increment(ref _straysClosed);
+                Thread.Sleep(1000);
+            }
             // RUNNER_ARCH, not RuntimeInformation: .NET Framework 4.8 can report x64 on an ARM machine.
-            if (Environment.GetEnvironmentVariable("GITHUB_ACTIONS") != "true" || Environment.GetEnvironmentVariable("RUNNER_ARCH") != "ARM64") return;
+            if (Environment.GetEnvironmentVariable("RUNNER_ARCH") != "ARM64") return;
             foreach (var name in new[] { "wsl", "WindowsTerminal" })
                 foreach (var stray in Process.GetProcessesByName(name))
                 {
@@ -273,6 +283,7 @@ namespace HacKey.E2E
             catch (Exception error)
             {
                 Thread.Sleep(1500);
+                CloseStrays();
                 if (attempt == 0 && strays != _straysClosed)
                 {
                     Say("RETRY " + name + ": the runner's window interrupted (" + error.Message + ")");
