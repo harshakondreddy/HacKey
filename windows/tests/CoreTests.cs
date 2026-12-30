@@ -579,13 +579,16 @@ public class SettingsTests
         Assert.Throws<System.FormatException>(() => Settings.FromJson("{\"a\":\"\\u-001\"}"));
     }
 
-    [Fact] public void BareLetterIsRejectedButShiftAndFunctionKeysAreAllowed()
+    [Fact] public void LettersAloneOrWithShiftAreRejectedButFunctionKeysAreAllowed()
     {
         var bare = Settings.FromJson("{\"clickActivationPrimary\": {\"keyCode\": 65, \"modifiers\": []}}");
         Assert.Equal(new Settings().ClickPrimary, bare.ClickPrimary);
         var shift = Settings.FromJson("{\"clickActivationPrimary\": {\"keyCode\": 65, \"modifiers\": [\"shift\"]}}");
-        Assert.Equal(new KeyCombo(Vk.A, Mods.Shift), shift.ClickPrimary);
+        Assert.Equal(new Settings().ClickPrimary, shift.ClickPrimary);
         Assert.True(new KeyCombo(Vk.F1, Mods.None).IsSafeGlobalShortcut);
+        Assert.True(new KeyCombo(Vk.F1, Mods.Shift).IsSafeGlobalShortcut);
+        Assert.False(new KeyCombo(Vk.Space, Mods.Shift).IsSafeGlobalShortcut);
+        Assert.True(new KeyCombo(Vk.A, Mods.Alt | Mods.Shift).IsSafeGlobalShortcut);
     }
 
     [Fact] public void ClashingAndSystemShortcutsAreRefused()

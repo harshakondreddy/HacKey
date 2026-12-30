@@ -170,13 +170,13 @@ namespace HacKey.Core
             return Code != 0 && press.Code == Code;
         }
 
-        /// <summary>A modifier with a key, or a function key alone. A bare letter would hijack typing.</summary>
+        /// <summary>Ctrl, Alt or Win with a key, or a function key. A letter alone or with Shift would hijack typing.</summary>
         public bool IsSafeGlobalShortcut
         {
             get
             {
                 if (Code == 0 || Vk.ModifierOf(Code) != Mods.None || IsReserved || Chord.Count > MaxKeys) return false;
-                if (Modifiers != Mods.None) return true;
+                if ((Modifiers & (Mods.Ctrl | Mods.Alt | Mods.Win)) != 0) return true;
                 return Extra.Length == 0 && Code >= Vk.F1 && Code <= Vk.F24;
             }
         }

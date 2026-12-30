@@ -5,6 +5,7 @@ using System.IO;
 using System.Linq;
 using System.Runtime.InteropServices;
 using System.Threading;
+using System.Windows.Automation;
 using HacKey.Core;
 using Microsoft.Win32;
 
@@ -45,6 +46,7 @@ namespace HacKey.E2E
             CapsSwitch();
             SettingsApp();
             Install();
+            Accent();
             // Last: it changes the colours of everything.
             Contrast();
         }
@@ -145,6 +147,30 @@ namespace HacKey.E2E
                 Expect(File.Exists(shortcut), "no Start menu shortcut");
                 Expect(entry() != null, "not under Installed apps");
             }, false);
+            Check("setup over a newer version asks first, and Cancel keeps the newer one", () =>
+            {
+                const string Key = @"Software\Microsoft\Windows\CurrentVersion\Uninstall\HacKey";
+                Func<string> version = () => { using (var key = Registry.CurrentUser.OpenSubKey(Key)) return (string)key.GetValue("DisplayVersion"); };
+                Action<string> set = v => { using (var key = Registry.CurrentUser.OpenSubKey(Key, true)) key.SetValue("DisplayVersion", v); };
+                var mine = version();
+                var setup = Path.Combine(_out, "HacKey-Setup.exe");
+                File.Copy(_exe, setup, true);
+                set("99.0.0");
+                try
+                {
+                    var process = Process.Start(setup);
+                    WaitFor(() => Sys.FindWindow(null, "Install HacKey") != IntPtr.Zero, 15000, "no question");
+                    var dialog = Sys.FindWindow(null, "Install HacKey");
+                    var texts = AutomationElement.FromHandle(dialog).FindAll(TreeScope.Descendants, Condition.TrueCondition).Cast<AutomationElement>().Select(e => e.Current.Name).ToArray();
+                    Expect(texts.Any(t => t.Contains("newer")), "asked something else: " + string.Join(" | ", texts));
+                    Shot("setup-older");
+                    var cancel = AutomationElement.FromHandle(dialog).FindFirst(TreeScope.Descendants, new PropertyCondition(AutomationElement.NameProperty, "Cancel"));
+                    ((InvokePattern)cancel.GetCurrentPattern(InvokePattern.Pattern)).Invoke();
+                    Expect(process.WaitForExit(15000), "setup stayed");
+                    Expect(process.ExitCode == 1 && version() == "99.0.0", "it installed anyway");
+                }
+                finally { set(mine); File.Delete(setup); }
+            }, false);
             Check("uninstall while running: it quits and leaves nothing but settings", () =>
             {
                 var running = Process.Start(target, Arguments);
@@ -156,6 +182,47 @@ namespace HacKey.E2E
                 Expect(entry() == null, "still under Installed apps");
                 Expect(RunValue() == null, "still starts at login");
             }, false);
+        }
+
+        private static void Accent()
+        {
+            // The runners draw no accent of their own: give the account a loud one and look for it.
+            if (Environment.GetEnvironmentVariable("GITHUB_ACTIONS") != "true") return;
+            using (var key = Registry.CurrentUser.CreateSubKey(@"Software\Microsoft\Windows\CurrentVersion\Explorer\Accent"))
+            {
+                var before = key.GetValue("AccentPalette") as byte[];
+                var loud = Enumerable.Range(0, 32).Select(i => (byte)(i % 4 == 0 || i % 4 == 2 ? 255 : 0)).ToArray();
+                key.SetValue("AccentPalette", loud, RegistryValueKind.Binary);
+                try
+                {
+                    Start();
+                    Check("the panel's switches take the account's accent colour", () =>
+                    {
+                        OpenPanel();
+                        var box = PanelElement("Search by name").Current.BoundingRectangle;
+                        Thread.Sleep(500);
+                        int found = 0;
+                        using (var bitmap = new System.Drawing.Bitmap((int)box.Width, (int)box.Height))
+                        {
+                            using (var g = System.Drawing.Graphics.FromImage(bitmap)) g.CopyFromScreen((int)box.X, (int)box.Y, 0, 0, bitmap.Size);
+                            for (int x = 0; x < bitmap.Width; x++)
+                                for (int y = 0; y < bitmap.Height; y++)
+                                {
+                                    var c = bitmap.GetPixel(x, y);
+                                    if (c.R > 230 && c.B > 230 && c.G < 30) found++;
+                                }
+                        }
+                        Shot("accent-panel");
+                        Sys.Press(Esc);
+                        Expect(found > 50, "accent pixels on the switch: " + found);
+                    }, false);
+                }
+                finally
+                {
+                    if (before == null) key.DeleteValue("AccentPalette", false);
+                    else key.SetValue("AccentPalette", before, RegistryValueKind.Binary);
+                }
+            }
         }
 
         private static void Contrast()

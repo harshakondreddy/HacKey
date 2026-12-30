@@ -9,6 +9,7 @@ using System.Threading;
 using System.Windows.Automation;
 using System.Windows.Forms;
 using HacKey.Core;
+using Microsoft.Win32;
 
 namespace HacKey.E2E
 {
@@ -212,6 +213,7 @@ namespace HacKey.E2E
                 Got("click:Alpha Button");
                 record(new[] { Ctrl, Shift, 'K', 'J' }, false);
                 record(new[] { Ctrl, 'C' }, false);
+                record(new[] { Shift, 'K' }, false);
                 record(new[] { Ctrl, Shift, 'J' }, false);
                 record(new[] { Ctrl, Alt, 'A', 'S', 'D', 'F' }, false);
             }, false);
@@ -240,6 +242,27 @@ namespace HacKey.E2E
             return look("TopLevelWindowForOverflowXamlIsland") ?? look("NotifyIconOverflowWindow") ?? look("Shell_TrayWnd");
         }
 
+        /// <summary>Takes the icon out of the hidden-icons flyout, where a second click cannot be tried.</summary>
+        private static void KeepIconOnTaskbar()
+        {
+            if (Environment.GetEnvironmentVariable("GITHUB_ACTIONS") != "true") return;
+            using (var explorer = Registry.CurrentUser.CreateSubKey(@"Software\Microsoft\Windows\CurrentVersion\Explorer"))
+                explorer.SetValue("EnableAutoTray", 0, RegistryValueKind.DWord);
+            using (var icons = Registry.CurrentUser.OpenSubKey(@"Control Panel\NotifyIconSettings", true))
+                if (icons != null)
+                    foreach (var name in icons.GetSubKeyNames())
+                        using (var icon = icons.OpenSubKey(name, true))
+                            if (((icon.GetValue("ExecutablePath") as string) ?? "").EndsWith("HacKey.exe", StringComparison.OrdinalIgnoreCase))
+                                icon.SetValue("IsPromoted", 1, RegistryValueKind.DWord);
+            IntPtr result;
+            SendMessageTimeout((IntPtr)0xFFFF, 0x001A, IntPtr.Zero, "TraySettings", 2, 3000, out result);
+            Start();
+            Thread.Sleep(2000);
+        }
+
+        [System.Runtime.InteropServices.DllImport("user32.dll", CharSet = System.Runtime.InteropServices.CharSet.Unicode)]
+        private static extern IntPtr SendMessageTimeout(IntPtr window, int message, IntPtr wParam, string lParam, int flags, int timeout, out IntPtr result);
+
         private static void TrayTests()
         {
             Start();
@@ -266,6 +289,7 @@ namespace HacKey.E2E
                     Expect(TrayIcon() != null, "the HacKey icon did not come back");
                     Sys.Press(Esc);
                 }, false);
+            KeepIconOnTaskbar();
             Check("the tray icon: click opens the panel, right-click shows the menu, Quit quits", () =>
             {
                 var icon = TrayIcon();

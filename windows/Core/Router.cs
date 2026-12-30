@@ -299,7 +299,7 @@ namespace HacKey.Core
             }
             string reason = null;
             if (combo.IsReserved) reason = combo.Display + " belongs to Windows and its apps.";
-            else if (!combo.IsSafeGlobalShortcut) reason = "Hold Ctrl, Alt, Win or Shift with it, and use at most " + KeyCombo.MaxKeys + " other keys.";
+            else if (!combo.IsSafeGlobalShortcut) reason = "Hold Ctrl, Alt or Win with it, and use at most " + KeyCombo.MaxKeys + " other keys.";
             else if (typing && (combo.Extra.Length != 0 || (combo.Modifiers & ~Mods.Shift) == 0)) reason = "Use one key with Ctrl, Alt or Win.";
             else if (others.Any(o => o.Conflicts(combo))) reason = combo.Display + " clashes with another HacKey shortcut.";
             else if (!typing && current.TypingScrollTakes(combo)) reason = combo.Display + " already scrolls while typing.";
