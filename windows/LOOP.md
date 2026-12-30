@@ -24,6 +24,9 @@ Green at f5a9dd2: 18/18 jobs in both runs, including 20 Alt-held picks and 40 Al
 each OS. Since 10:05: routine hook reinstall no longer starved by constant input; a setting that cannot be
 saved is said on screen.
 Decided by the owner, 14:35 UTC: no elevated start at sign-in (done).
-Seen once, not explained: a Shift key-down missing while a shortcut was recorded (Server 2025, d4c9c89).
+Known limit (seen on Server 2025 and Windows 11 ARM runners): the keyboard hook shares HacKey's UI thread. When
+that thread stalls (1.6 s after an Alt press in the panel while recording), Windows passes the next keys by and
+a shortcut records without them. Fix: run the hooks on their own thread. Why the Alt press stalls is unknown.
+Flaky on the ARM runner: Explorer can time out when read ("Operation timed out"), leaving its window unlabelled.
 Not covered: a real PC (physical keyboard and mouse, lock and sleep, UAC, mixed DPI, Office/Teams,
 Start and notification flyouts, Windows 10/11 x64 desktop).
